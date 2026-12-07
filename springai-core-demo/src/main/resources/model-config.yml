@@ -1,0 +1,51 @@
+# ============================================================
+# springai-core-demo 模型配置（仓库内的默认模板，请勿写明文 key）
+#
+# 切换模型只改 active：把它指向 models 下的某个名字，无需改代码。
+#   local    → 本机 Ollama（零配置，需先 ollama pull）
+#   deepseek → DeepSeek API（设置 DEEPSEEK_API_KEY）
+#   qwen     → 千问 DashScope（设置 DASHSCOPE_API_KEY）
+#   openai   → OpenAI 或任意兼容网关（设置 OPENAI_API_KEY）
+#
+# 想写明文 key / 改配置又不想重新打包：把本文件复制到「工作目录」或「jar 同目录」，
+# 或用 MODEL_CONFIG 指定路径。这些位置的文件优先于 jar 内置版本，且已被 .gitignore 忽略。
+# 环境变量 MODEL_PROVIDER 可临时覆盖 active，不必改文件。
+#
+# 占位符：${环境变量名} 或 ${环境变量名:默认值}，加载时从环境变量取值。
+# ============================================================
+
+active: qwen
+
+models:
+  # ── 本机模型（Ollama）────────────────────────────────────
+  local:
+    type: ollama
+    base-url: http://localhost:11434
+    model: qwen3:4b
+    temperature: 0.7
+
+  # ── DeepSeek 云端 API（原生客户端）──────────────────────
+  deepseek:
+    type: deepseek
+    base-url: https://api.deepseek.com
+    api-key: ${DEEPSEEK_API_KEY}
+    model: deepseek-chat
+    temperature: 0.7
+
+  # ── 千问（阿里云百炼 DashScope 的 OpenAI 兼容模式）──────
+  # 换千问：active 改成 qwen，并设置环境变量 DASHSCOPE_API_KEY。
+  # 国际站/新加坡端点：https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+  qwen:
+    type: openai
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api-key: ${DASHSCOPE_API_KEY}
+    model: qwen4-max
+    temperature: 0.7
+
+  # ── OpenAI（或任意 OpenAI 兼容网关）────────────────────
+  openai:
+    type: openai
+    base-url: https://api.openai.com/v1
+    api-key: ${OPENAI_API_KEY}
+    model: gpt-6.2-sol
+    temperature: 0.7

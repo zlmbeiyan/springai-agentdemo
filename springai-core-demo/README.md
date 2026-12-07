@@ -1,18 +1,66 @@
 # springai-core-demo —— Spring AI 核心能力（原始 API · 纯 Java）
 
-**不依赖 Spring Boot**，直接用 Spring AI 的原始库。所有对象（`DeepSeekApi`、`ChatModel`、`ChatClient`、
+**不依赖 Spring Boot**，直接用 Spring AI 的原始库。所有对象（`ChatModel`、`ChatClient`、
 `EmbeddingModel`）都在 `CoreDemoApplication.main` 里**手动创建**——这正是为了让你看清“东西是怎么一步步造出来的”。
-对照 `springai-boot-demo` 即可体会自动装配省了多少代码。
+对话模型由 `model-config.yml` 配置：本机 Ollama、DeepSeek、千问等 OpenAI 兼容 API 都只是配置项，
+切换时只改 YAML、不碰代码。对照 `springai-boot-demo` 即可体会自动装配省了多少代码。
+
+## 模型配置
+
+所有模型配置都在 `src/main/resources/model-config.yml`（打包进 jar 的默认模板）。
+**切换模型只改 `active`**，代码不用动：
+
+```yaml
+active: qwen          # local / deepseek / qwen / openai，或你自己加的名字
+
+models:
+  qwen:
+    type: openai      # 千问走 DashScope 的 OpenAI 兼容模式
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api-key: ${DASHSCOPE_API_KEY}
+    model: qwen4-max
+    temperature: 0.7
+```
+
+支持的 `type`：
+
+| type | 用途 | 必填 |
+| --- | --- | --- |
+| `ollama` | 本机模型 | `base-url`、`model` |
+| `deepseek` | DeepSeek 原生客户端 | `api-key`、`model` |
+| `openai` | 任意 OpenAI 兼容端点（千问 / OpenAI / 自建网关） | `api-key`、`base-url`、`model` |
+
+加一家新平台：在 `models` 下加一条，把 `active` 指过去即可。
 
 ## 运行
 
 ```bash
-export DEEPSEEK_API_KEY=你的key
+# 默认 active: local，需先 ollama pull qwen3:4b
 mvn -pl springai-core-demo -am package        # 先构建（生成 jar 与 target/lib）
 java -jar springai-core-demo/target/springai-core-demo.jar
 ```
 
+切到千问：`active` 设为 `qwen`，再提供 key：
+
+```bash
+export DASHSCOPE_API_KEY=你的key      # PowerShell: $env:DASHSCOPE_API_KEY="你的key"
+java -jar springai-core-demo/target/springai-core-demo.jar
+```
+
+环境变量 `MODEL_PROVIDER` 可临时覆盖 `active`（如 `MODEL_PROVIDER=deepseek`），不必改文件。
 启动后按菜单输入序号运行。
+
+### 改配置但不想重新打包
+
+`model-config.yml` 按以下顺序查找，前面的优先：
+
+1. `-Dmodel.config=<路径>` 或环境变量 `MODEL_CONFIG`
+2. 工作目录下的 `model-config.yml` / `model-config.yaml`
+3. jar 同目录下的同名文件
+4. jar 内置的默认模板
+
+把模板复制到工作目录或 jar 同目录再改即可；这两个覆盖位置已被 `.gitignore` 忽略。
+密钥建议用 `${环境变量名}` 占位符；确实要写明文时，只写在那份被忽略的外部文件里，别写进 `src/main/resources`。
 
 ## 示例清单
 
@@ -45,18 +93,19 @@ RAG 在本模块给了**两种写法**，建议对照看：
 
 打开 `CoreDemoApplication.java`，重点看 `main` 方法里这几步（都是“原始 API”）：
 
-1. `DeepSeekApi.builder()...build()` —— 底层 HTTP 客户端
-2. `DeepSeekChatModel.builder().deepSeekApi(api).options(...).build()` —— 对话模型
-3. `ChatClient.builder(chatModel).defaultSystem(...).build()` —— 高层对话入口
-4. `new TransformersEmbeddingModel()` + `afterPropertiesSet()` —— 本地向量模型（必须手动触发加载）
-5. 手动把各 Demo 放进 `List<Demo>` 交给 `ConsoleMenu`
+1. `ChatModelFactory.create()` —— 读 `model-config.yml` 的 `active`，按 `type` 建 Ollama / DeepSeek / OpenAI 兼容模型
+   （`ModelConfigLoader` 负责找文件、解析 YAML、展开 `${环境变量}` 占位符）
+2. `ChatClient.builder(chatModel).defaultSystem(...).build()` —— 高层对话入口
+3. `new TransformersEmbeddingModel()` + `afterPropertiesSet()` —— 本地向量模型（必须手动触发加载）
+4. 手动把各 Demo 放进 `List<Demo>` 交给 `ConsoleMenu`
 
-> 这 5 步在 `springai-boot-demo` 里【全部由 starter 自动完成】。
+> 这一步在 `springai-boot-demo` 里【全部由 starter 自动完成】。
 
 ## 关于向量模型
 
-对话走 DeepSeek，**向量走本地 ONNX 模型**（`spring-ai-transformers`），因为 DeepSeek 官方 API 不提供向量能力。
-本地模型无需 API Key，首次运行下载约 90MB。
+对话可走本机 Ollama、DeepSeek 或千问等 API；**向量始终走本地 ONNX 模型**（`spring-ai-transformers`），
+因为这些对话 API 不提供向量能力。向量模型不需要 API Key，首次运行会下载约 90MB 的 ONNX 文件。
+本机对话模型没 pull 时 Ollama 会返回 404，用 `ollama list` 查已有模型。
 
 ## 打包方式说明
 

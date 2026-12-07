@@ -56,7 +56,7 @@ public class ConsoleMenu {
                     demo.run();
                 } catch (Exception e) {
                     System.out.println("\n❌ 运行出错：" + e.getMessage());
-                    System.out.println("   （常见原因：未设置 DEEPSEEK_API_KEY、网络不通、或首次下载本地向量模型较慢）");
+                    System.out.println("   （常见原因：model-config.yml 的 active 配错、Ollama 未启动/模型未 pull、API key 无效或网络不通，或首次下载本地向量模型较慢）");
                 }
                 System.out.println("========== ✔ 完成（耗时 " + (System.currentTimeMillis() - start) + " ms） ==========\n");
             }

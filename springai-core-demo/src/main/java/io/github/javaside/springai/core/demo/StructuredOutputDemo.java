@@ -1,6 +1,7 @@
 package io.github.javaside.springai.core.demo;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.core.ParameterizedTypeReference;
 
 import java.util.List;
 
@@ -38,7 +39,7 @@ public class StructuredOutputDemo implements Demo {
                 .user("推荐 3 本经典的计算机科学书籍。")
                 .call()
                 // 把回答直接转成 List<Book>，无需手写 JSON 解析
-                .entity(new org.springframework.core.ParameterizedTypeReference<List<Book>>() {
+                .entity(new ParameterizedTypeReference<List<Book>>() {
                 });
 
         System.out.println("模型返回的结构化数据：");

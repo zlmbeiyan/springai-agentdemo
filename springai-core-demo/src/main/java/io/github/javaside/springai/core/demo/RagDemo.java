@@ -7,6 +7,7 @@ import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -25,12 +26,13 @@ import java.util.stream.Collectors;
 public class RagDemo implements Demo {
 
     private final ChatClient chatClient;
-    private final EmbeddingModel embeddingModel;
+    private final Supplier<EmbeddingModel> embeddingModel;
 
     /**
-     * chatClient 与 embeddingModel 都由 {@code CoreDemoApplication} 手动创建后传入。
+     * chatClient 由 {@code CoreDemoApplication} 手动创建；embeddingModel 用 Supplier 懒加载，
+     * 只有真正跑本示例时才加载 ONNX 模型。
      */
-    public RagDemo(ChatClient chatClient, EmbeddingModel embeddingModel) {
+    public RagDemo(ChatClient chatClient, Supplier<EmbeddingModel> embeddingModel) {
         this.chatClient = chatClient;
         this.embeddingModel = embeddingModel;
     }
@@ -48,7 +50,8 @@ public class RagDemo implements Demo {
     @Override
     public void run() {
         // 1) 构建内存向量库，并放入一些“模型不可能知道”的私有知识
-        SimpleVectorStore vectorStore = SimpleVectorStore.builder(embeddingModel).build();
+        EmbeddingModel model = embeddingModel.get();   // 真正用到时才加载 ONNX 模型
+        SimpleVectorStore vectorStore = SimpleVectorStore.builder(model).build();
         vectorStore.add(List.of(
                 new Document("公司内部 Wiki 的访问地址是 https://wiki.acme.internal ，需用工牌账号登录。"),
                 new Document("报销流程：在 OA 系统提交申请，财务每周三统一打款。"),

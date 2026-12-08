@@ -5,11 +5,21 @@
 
 ## 运行
 
+模型由 `src/main/resources/model-config.yml` 配置，和 `springai-core-demo` 共用同一套加载方式与工厂
+（公共模块 `springai-model-config`）。切换模型只改 `active`，代码不用动：
+
+```yaml
+active: qwen        # local / deepseek / qwen / openai
+```
+
 ```bash
-export DEEPSEEK_API_KEY=你的key          # 示例 3、4、8 不调模型，没有 key 也能跑
+# 例如 active: qwen 时；active: local 则无需任何 key（需先 ollama pull）
+export DASHSCOPE_API_KEY=你的key
 mvn -pl springai-agent-demo -am package
 java -jar springai-agent-demo/target/springai-agent-demo.jar
 ```
+
+示例 3、4、8 不调模型，没有 key 也能跑。`MODEL_PROVIDER` 环境变量可临时覆盖 `active`。
 
 ## 示例清单
 

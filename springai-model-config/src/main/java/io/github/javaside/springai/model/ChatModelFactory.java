@@ -1,4 +1,4 @@
-package io.github.javaside.springai.core;
+package io.github.javaside.springai.model;
 
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.client.okhttp.OpenAIOkHttpClientAsync;
@@ -15,10 +15,11 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 /**
  * 对话模型工厂：按 {@code model-config.yml} 里的 {@code active} 创建对应模型。
  *
- * <p><b>为什么这么设计</b>：模型创建是 {@code main} 里唯一随部署环境分叉的一步。
- * 把它掰出去以后，{@link CoreDemoApplication} 剩下的事——建 {@code ChatClient}、加载本地向量模型、
- * 组装示例列表——对所有模型完全相同。这正是 Spring AI 的核心卖点：业务代码面对 {@link ChatModel}
- * 抽象，换模型不用改业务代码。
+ * <p><b>为什么这么设计</b>：模型创建是各示例 {@code main} 里唯一随部署环境分叉的一步。
+ * 把它掰出去以后，{@code main} 剩下的事——建 {@code ChatClient}、组装示例列表——对所有模型完全相同。
+ * 这正是 Spring AI 的核心卖点：业务代码面对 {@link ChatModel} 抽象，换模型不用改业务代码。
+ *
+ * <p>本类被 {@code springai-core-demo} 与 {@code springai-agent-demo} 共用。
  *
  * <p><b>三种客户端类型</b>（YAML 里的 {@code type}）：
  * <ul>
@@ -39,9 +40,8 @@ public final class ChatModelFactory {
     private ChatModelFactory() {
     }
 
-    /** 读取配置并创建对话模型；配置问题抛 {@link IllegalStateException}（消息为中文，便于直接展示）。 */
-    public static ChatModel create() {
-        ModelConfig config = ModelConfigLoader.load();
+    /** 按已加载的配置创建对话模型；配置问题抛 {@link IllegalStateException}（消息为中文，便于直接展示）。 */
+    public static ChatModel create(ModelConfig config) {
         String active = activeName(config);
         ModelConfig.ModelEntry entry = config.models().get(active);
         if (entry == null) {

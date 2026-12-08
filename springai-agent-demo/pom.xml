@@ -16,9 +16,11 @@
 
     <!-- 同 core：只用 Spring AI 原始库，无任何 spring-boot 依赖 -->
     <dependencies>
+        <!-- 共享的模型配置 + 对话模型工厂（core / agent 共用）；deepseek/ollama/openai 由它传递 -->
         <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-deepseek</artifactId>
+            <groupId>io.github.javaside</groupId>
+            <artifactId>springai-model-config</artifactId>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>

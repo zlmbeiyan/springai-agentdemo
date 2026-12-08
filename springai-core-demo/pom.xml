@@ -23,40 +23,13 @@
     -->
     <dependencies>
         <!--
-          对话模型三种客户端类型并存，由 ChatModelFactory 按 model-config.yml 的 active 选择：
-            - ollama  ：本机服务（无需 Key，默认）
-            - deepseek：DeepSeek 云端 API（原生客户端）
-            - openai  ：任意 OpenAI 兼容端点，千问 DashScope / OpenAI / 自建网关都走这里
-          都是“原始库”而不是 starter，仍然由我们自己 new 出来。
+          共享的模型配置 + 对话模型工厂（ModelConfig / ModelConfigLoader / ChatModelFactory）。
+          它把 deepseek / ollama / openai(兼容) 三种原始库一起带进来，core 与 agent 共用同一套加载逻辑。
         -->
         <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-deepseek</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-ollama</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-openai</artifactId>
-        </dependency>
-        <!--
-          OpenAI Java SDK 的 OkHttp 传输实现（OpenAIOkHttpClient / OpenAIOkHttpClientAsync）。
-          spring-ai-openai 只传递 openai-java-core，不带这个实现，不显式声明就 import 不到。
-          版本必须与 spring-ai-openai:2.1.0 传入的 openai-java-core 一致（4.101.0）——
-          spring-ai-bom 不管这个 artifact，错配会在运行期以 NoSuchMethodError 炸裂。
-        -->
-        <dependency>
-            <groupId>com.openai</groupId>
-            <artifactId>openai-java-client-okhttp</artifactId>
-            <version>4.101.0</version>
-        </dependency>
-
-        <!-- YAML 解析（版本由父 BOM 的 spring-boot-dependencies 管理）：非 Boot 工程自己解析 model-config.yml -->
-        <dependency>
-            <groupId>org.yaml</groupId>
-            <artifactId>snakeyaml</artifactId>
+            <groupId>io.github.javaside</groupId>
+            <artifactId>springai-model-config</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- ChatClient 及其 advisor、记忆等（对话客户端本体） -->

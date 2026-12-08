@@ -24,6 +24,7 @@ Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），�
 | `springai-tamboui-demo` | 第⑤步：TamboUI 终端 UI 框架入门课程（八课递进：创建→渲染模型→文本→组件→布局→事件→DSL→行内，衔接 code-tui 视图） | 少量 |
 | `springai-code-tui` | 第⑥步：编码智能体（主要开发阵地，绝大多数测试在这里） | 全量 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
+| `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂，`core` / `agent` 共用 | 无 |
 
 读 code-tui 源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
 入手（按功能列「入口 → 关键类 → 实现要点」）。

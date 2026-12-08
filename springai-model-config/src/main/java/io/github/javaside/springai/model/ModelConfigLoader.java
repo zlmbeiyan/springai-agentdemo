@@ -1,4 +1,4 @@
-package io.github.javaside.springai.core;
+package io.github.javaside.springai.model;
 
 import org.yaml.snakeyaml.Yaml;
 
@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /**
  * 从 YAML 加载 {@link ModelConfig}。
  *
- * <p><b>为什么不用 Spring Boot 的 {@code application.yml}</b>：本模块刻意不依赖 Spring Boot。
+ * <p><b>为什么不用 Spring Boot 的 {@code application.yml}</b>：core / agent 刻意不依赖 Spring Boot。
  * 这里用 SnakeYAML 直接解析，既能保留「纯 Java」的教学前提，又说明了一个事实——
  * Spring Boot 只是替你做了「找文件 + 绑对象」，核心解析能力本身就是独立可用的。
  *
@@ -81,11 +81,22 @@ public final class ModelConfigLoader {
                     decimal(node.get("temperature"))));
         }
 
-        ModelConfig config = new ModelConfig(active, models);
+        ModelConfig config = new ModelConfig(active, models, parseEmbedding(root.get("embedding")));
         if (config.activeEntry() == null) {
             throw new IllegalStateException("active=" + active + " 不在 models 中；可用：" + config.available());
         }
         return config;
+    }
+
+    /** embedding 段可选；缺失时全部留空，向量模型使用库内置默认地址。 */
+    private static ModelConfig.Embedding parseEmbedding(Object node) {
+        if (!(node instanceof Map<?, ?> map)) {
+            return ModelConfig.Embedding.DEFAULTS;
+        }
+        return new ModelConfig.Embedding(
+                resolve(text(map.get("model-resource"))),
+                resolve(text(map.get("tokenizer-resource"))),
+                resolve(text(map.get("cache-dir"))));
     }
 
     /** 找到实际使用的配置文件；返回流与一段可读的来源描述（打印给用户看）。 */

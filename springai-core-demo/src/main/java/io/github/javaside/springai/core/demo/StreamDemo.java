@@ -28,7 +28,7 @@ public class StreamDemo implements Demo {
 
     @Override
     public void run() {
-        String question = "写一首关于编程的四行小诗。";
+        String question = "分析一下spring-ai-alibaba 1.x与2.x的区别";
         System.out.println("问：" + question);
         System.out.print("答：");
 

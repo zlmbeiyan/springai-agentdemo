@@ -10,6 +10,7 @@ import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * 示例 7：模块化 RAG（RetrievalAugmentationAdvisor）。
@@ -28,9 +29,9 @@ import java.util.List;
 public class RagAdvisorDemo implements Demo {
 
     private final ChatClient chatClient;
-    private final EmbeddingModel embeddingModel;
+    private final Supplier<EmbeddingModel> embeddingModel;
 
-    public RagAdvisorDemo(ChatClient chatClient, EmbeddingModel embeddingModel) {
+    public RagAdvisorDemo(ChatClient chatClient, Supplier<EmbeddingModel> embeddingModel) {
         this.chatClient = chatClient;
         this.embeddingModel = embeddingModel;
     }
@@ -48,7 +49,8 @@ public class RagAdvisorDemo implements Demo {
     @Override
     public void run() {
         // 1) 准备向量库 + 私有知识（和示例 6 相同的数据，方便对比）
-        SimpleVectorStore vectorStore = SimpleVectorStore.builder(embeddingModel).build();
+        EmbeddingModel model = embeddingModel.get();   // 真正用到时才加载 ONNX 模型
+        SimpleVectorStore vectorStore = SimpleVectorStore.builder(model).build();
         vectorStore.add(List.of(
                 new Document("公司内部 Wiki 的访问地址是 https://wiki.acme.internal ，需用工牌账号登录。"),
                 new Document("报销流程：在 OA 系统提交申请，财务每周三统一打款。"),

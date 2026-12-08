@@ -1,4 +1,4 @@
-package io.github.javaside.springai.core;
+package io.github.javaside.springai.model;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -10,15 +10,19 @@ import java.util.Map;
  * <p>{@code models} 是一个「名字 → 模型」的注册表：加一个新平台只需要在 YAML 里加一条，
  * 代码不用动。{@link #active} 指向注册表里的哪个名字，就决定了本次运行用哪个模型。
  *
- * @param active 当前启用的模型名（{@code models} 的 key）
- * @param models 模型注册表，保持 YAML 中的书写顺序
+ * <p>本类被 {@code springai-core-demo} 与 {@code springai-agent-demo} 共用。
+ *
+ * @param active    当前启用的对话模型名（{@code models} 的 key）
+ * @param models    对话模型注册表，保持 YAML 中的书写顺序
+ * @param embedding 本地向量模型的资源设置（可为空，表示用库内置默认地址）
  */
-public record ModelConfig(String active, Map<String, ModelEntry> models) {
+public record ModelConfig(String active, Map<String, ModelEntry> models, Embedding embedding) {
 
     public ModelConfig {
         models = models == null
                 ? Map.of()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(models));
+        embedding = embedding == null ? Embedding.DEFAULTS : embedding;
     }
 
     /** 当前启用的条目；名字不存在时返回 {@code null}，由调用方给出友好报错。 */
@@ -32,7 +36,7 @@ public record ModelConfig(String active, Map<String, ModelEntry> models) {
     }
 
     /**
-     * 单个模型条目。
+     * 单个对话模型条目。
      *
      * <p>不同 {@link #type} 只用到各自的字段：
      * <ul>
@@ -50,5 +54,22 @@ public record ModelConfig(String active, Map<String, ModelEntry> models) {
      */
     public record ModelEntry(String name, String type, String baseUrl, String apiKey,
                              String model, double temperature) {
+    }
+
+    /**
+     * 本地向量模型（ONNX）的资源设置。
+     *
+     * <p>三个字段都留空时，{@code TransformersEmbeddingModel} 使用库内置的 GitHub 地址，
+     * 首次运行需要联网下载约 90MB。网络受限时可改为本地文件（{@code file:/D:/models/...}）
+     * 或可达镜像；{@code cacheDir} 固定缓存目录，避免每次启动都重新下载。
+     *
+     * @param modelResource     ONNX 模型位置（URL / file: / classpath:）
+     * @param tokenizerResource 分词器 JSON 位置（URL / file: / classpath:）
+     * @param cacheDir          缓存目录；留空则用临时目录
+     */
+    public record Embedding(String modelResource, String tokenizerResource, String cacheDir) {
+
+        /** 三个字段全空的默认值；供调用方在缺省配置时使用。 */
+        public static final Embedding DEFAULTS = new Embedding("", "", "");
     }
 }

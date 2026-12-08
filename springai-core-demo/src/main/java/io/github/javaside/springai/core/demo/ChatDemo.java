@@ -28,7 +28,7 @@ public class ChatDemo implements Demo {
 
     @Override
     public void run() {
-        String question = "用一句话介绍一下 Spring AI 是什么。";
+        String question = "介绍一下spring-ai-alibaba框架";
         System.out.println("问：" + question);
 
         String answer = chatClient.prompt()   // 开始构建一次请求

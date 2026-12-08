@@ -93,10 +93,11 @@ RAG 在本模块给了**两种写法**，建议对照看：
 
 打开 `CoreDemoApplication.java`，重点看 `main` 方法里这几步（都是“原始 API”）：
 
-1. `ChatModelFactory.create()` —— 读 `model-config.yml` 的 `active`，按 `type` 建 Ollama / DeepSeek / OpenAI 兼容模型
-   （`ModelConfigLoader` 负责找文件、解析 YAML、展开 `${环境变量}` 占位符）
+1. `ModelConfigLoader.load()` + `ChatModelFactory.create(config)` —— 读 `model-config.yml` 的 `active`，
+   按 `type` 建 Ollama / DeepSeek / OpenAI 兼容模型（加载器负责找文件、解析 YAML、展开 `${环境变量}`）。
+   这两个类在公共模块 `springai-model-config` 里，`agent-demo` 共用同一套
 2. `ChatClient.builder(chatModel).defaultSystem(...).build()` —— 高层对话入口
-3. `new TransformersEmbeddingModel()` + `afterPropertiesSet()` —— 本地向量模型（必须手动触发加载）
+3. `new EmbeddingModelProvider(...)` —— 本地向量模型**懒加载**，示例 5/6/7 真正用到时才 `afterPropertiesSet()`
 4. 手动把各 Demo 放进 `List<Demo>` 交给 `ConsoleMenu`
 
 > 这一步在 `springai-boot-demo` 里【全部由 starter 自动完成】。
@@ -104,7 +105,24 @@ RAG 在本模块给了**两种写法**，建议对照看：
 ## 关于向量模型
 
 对话可走本机 Ollama、DeepSeek 或千问等 API；**向量始终走本地 ONNX 模型**（`spring-ai-transformers`），
-因为这些对话 API 不提供向量能力。向量模型不需要 API Key，首次运行会下载约 90MB 的 ONNX 文件。
+因为这些对话 API 不提供向量能力。
+
+向量模型是**懒加载**的：只有运行示例 5/6/7 时才加载，所以聊天示例不会被首次下载卡住。
+
+**优先用本地文件**：把 `model.onnx` 与 `tokenizer.json` 放到 `~/.spring-ai/all-MiniLM-L6-v2/`，
+`embedding` 三个字段留空即可自动使用，完全不联网（下载地址被墙也不影响）。
+放在别处时显式配置：
+
+```yaml
+embedding:
+  model-resource: file:/D:/models/all-MiniLM-L6-v2/model.onnx
+  tokenizer-resource: file:/D:/models/all-MiniLM-L6-v2/tokenizer.json
+  cache-dir: D:/models/cache      # 可选：改缓存目录
+```
+
+都没有本地文件时才回退到库内置的 GitHub 地址，**只下载一次**：缓存在 `~/.spring-ai/model-cache`
+（可用 `embedding.cache-dir` 改），之后命中缓存、不再联网。
+`file:` / `classpath:` 资源不参与缓存，直接读本地文件。
 本机对话模型没 pull 时 Ollama 会返回 404，用 `ollama list` 查已有模型。
 
 ## 打包方式说明

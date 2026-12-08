@@ -2,6 +2,8 @@ package io.github.javaside.springai.core.demo;
 
 import org.springframework.ai.embedding.EmbeddingModel;
 
+import java.util.function.Supplier;
+
 /**
  * 示例 5：文本向量化（Embedding）。
  *
@@ -12,14 +14,13 @@ import org.springframework.ai.embedding.EmbeddingModel;
  */
 public class EmbeddingDemo implements Demo {
 
-    private final EmbeddingModel embeddingModel;
+    private final Supplier<EmbeddingModel> embeddingModel;
 
     /**
-     * 这里的 EmbeddingModel 是在 {@code CoreDemoApplication} 里【手动】 new TransformersEmbeddingModel()
-     * 并调用 afterPropertiesSet() 加载好后传进来的——一切都看得见。
-     * （对比 springai-boot-demo：那边同样一个 EmbeddingModel 是 starter 自动配置的，一行手动代码都没有。）
+     * 传 Supplier 而不是现成实例：向量模型首次加载要下载 ONNX 文件，只有真正跑这个示例时才需要它。
+     * 这样程序启动不会被网络卡住（对比 springai-boot-demo：那边由 starter 自动配置并管理生命周期）。
      */
-    public EmbeddingDemo(EmbeddingModel embeddingModel) {
+    public EmbeddingDemo(Supplier<EmbeddingModel> embeddingModel) {
         this.embeddingModel = embeddingModel;
     }
 
@@ -35,13 +36,15 @@ public class EmbeddingDemo implements Demo {
 
     @Override
     public void run() {
+        EmbeddingModel model = embeddingModel.get();   // 真正用到时才加载 ONNX 模型
+
         String a = "我喜欢喝咖啡";
         String b = "我爱喝拿铁";          // 与 a 语义相近
         String c = "今天的股市大涨";       // 与 a 语义无关
 
-        float[] va = embeddingModel.embed(a);
-        float[] vb = embeddingModel.embed(b);
-        float[] vc = embeddingModel.embed(c);
+        float[] va = model.embed(a);
+        float[] vb = model.embed(b);
+        float[] vc = model.embed(c);
 
         System.out.println("每个向量的维度：" + va.length);
         System.out.printf("相似度  「%s」 vs 「%s」 = %.4f（应较高）%n", a, b, cosine(va, vb));

@@ -1,6 +1,9 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.agent.session.SessionIds;
+import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
+import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
@@ -11,6 +14,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -50,18 +54,31 @@ public final class DesktopLauncher extends Application {
         }
 
         ConversationView conversation = new ConversationView();
+        ComposerPane composer = new ComposerPane();
+        ConversationState state = new ConversationState();
+        DesktopController controller = new DesktopController(state, new DesktopUiListener(), conversation, composer);
+
         BorderPane root = new BorderPane();
         root.setCenter(conversation.node());
+        root.setBottom(composer);
         stage.setTitle("springai-code-tui");
         stage.setScene(new Scene(root, 1100, 760));
+        stage.setOnCloseRequest(event -> controller.shutdown());
         stage.show();
+        controller.start();
+
+        // 装配放后台：会起 HTTP client 与 MCP 子进程，在 FX 线程做会让窗口白屏数秒
+        Path projectRoot = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+        controller.assembleAsync(projectRoot, SessionIds.newId());
 
         if (isSmokeRun()) {
             seedSmokeContent(conversation);
-            PauseTransition pause = new PauseTransition(Duration.seconds(2));
+            PauseTransition pause = new PauseTransition(Duration.seconds(4));
             pause.setOnFinished(e -> {
-                // 冒烟断言：内容真的进了 DOM（0 表示渲染链路断了，而不是「窗口能开」就算过）
-                System.err.println("[smoke] 渲染块数=" + conversation.renderedBlocks());
+                // 冒烟断言：内容进了 DOM + 装配链路走通（不是「窗口能开」就算过）
+                System.err.println("[smoke] 渲染块数=" + conversation.renderedBlocks()
+                        + " 已装配=" + controller.isAssembled());
+                controller.shutdown();
                 Platform.exit();
             });
             pause.play();

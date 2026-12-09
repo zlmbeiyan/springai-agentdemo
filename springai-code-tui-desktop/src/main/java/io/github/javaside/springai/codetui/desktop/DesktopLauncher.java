@@ -3,6 +3,8 @@ package io.github.javaside.springai.codetui.desktop;
 import io.github.javaside.springai.codetui.agent.session.SessionIds;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
+import io.github.javaside.springai.codetui.desktop.view.SessionSidebar;
+import io.github.javaside.springai.codetui.desktop.view.TopBar;
 import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.PauseTransition;
@@ -14,6 +16,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -53,23 +56,48 @@ public final class DesktopLauncher extends Application {
             return;
         }
 
+        SessionSidebar sidebar = new SessionSidebar();
+        TopBar topBar = new TopBar();
         ConversationView conversation = new ConversationView();
         ComposerPane composer = new ComposerPane();
         ConversationState state = new ConversationState();
         DesktopController controller = new DesktopController(state, new DesktopUiListener(), conversation, composer, stage);
 
+        sidebar.setOnNewSession(() -> {
+            conversation.clear();
+            topBar.setTitle("新会话");
+            state.pushInfo("已开始新会话（会话切换与恢复在 Task 7 接入）");
+        });
+        sidebar.setOnSelect(id -> state.pushInfo("会话 " + id + " 的恢复能力在 Task 7 接入"));
+
+        BorderPane main = new BorderPane();
+        main.setTop(topBar);
+        main.setCenter(conversation.node());
+        main.setBottom(composer);
+
         BorderPane root = new BorderPane();
-        root.setCenter(conversation.node());
-        root.setBottom(composer);
+        root.setLeft(sidebar);
+        root.setCenter(main);
+
+        Scene scene = new Scene(root, 1180, 800);
+        URL stylesheet = DesktopLauncher.class.getResource("/desktop/app.css");
+        if (stylesheet != null) {
+            scene.getStylesheets().add(stylesheet.toExternalForm());
+        } else {
+            System.err.println("样式表缺失：/desktop/app.css（打包时 resources 未带上？）");
+        }
+
         stage.setTitle("springai-code-tui");
-        stage.setScene(new Scene(root, 1100, 760));
+        stage.setScene(scene);
         stage.setOnCloseRequest(event -> controller.shutdown());
         stage.show();
         controller.start();
 
         // 装配放后台：会起 HTTP client 与 MCP 子进程，在 FX 线程做会让窗口白屏数秒
         Path projectRoot = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-        controller.assembleAsync(projectRoot, SessionIds.newId());
+        String sessionId = SessionIds.newId();
+        sidebar.refresh(projectRoot, sessionId);
+        controller.assembleAsync(projectRoot, sessionId);
 
         if (isSmokeRun()) {
             seedSmokeContent(conversation);

@@ -1,0 +1,254 @@
+/*
+ * 桌面端主题：参考 DeepSeek Harness 的四段式布局（侧栏 / 顶栏 / 对话流 / 输入区）。
+ * 只写 JavaFX 支持的属性；不支持 box-shadow、gap 等，间距一律用 -fx-padding / -fx-spacing。
+ */
+
+.root {
+    -fx-font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #1e1e1e;
+}
+
+/* ---------- 左侧栏 ---------- */
+
+.sidebar {
+    -fx-background-color: #171717;
+    -fx-padding: 12 10 10 10;
+    -fx-pref-width: 248;
+    -fx-min-width: 248;
+    -fx-max-width: 248;
+    -fx-border-color: transparent #242424 transparent transparent;
+}
+
+.brand {
+    -fx-text-fill: #f0f0f0;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.brand-badge {
+    -fx-text-fill: #7a7a7a;
+    -fx-font-size: 9px;
+    -fx-border-color: #3a3a3a;
+    -fx-border-radius: 3;
+    -fx-padding: 1 4 1 4;
+}
+
+.new-session {
+    -fx-background-color: #2b2b2b;
+    -fx-text-fill: #e8e8e8;
+    -fx-background-radius: 9;
+    -fx-padding: 9 12 9 12;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+}
+
+.new-session:hover {
+    -fx-background-color: #343434;
+}
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: #b4b4b4;
+    -fx-padding: 7 10 7 10;
+    -fx-background-radius: 7;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+}
+
+.nav-item:hover {
+    -fx-background-color: #232323;
+}
+
+.section-title {
+    -fx-text-fill: #6e6e6e;
+    -fx-font-size: 11px;
+    -fx-padding: 10 0 4 6;
+}
+
+.session-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: #c6c6c6;
+    -fx-padding: 7 10 7 10;
+    -fx-background-radius: 7;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+    -fx-max-width: Infinity;
+}
+
+.session-item:hover {
+    -fx-background-color: #232323;
+}
+
+.session-item.selected {
+    -fx-background-color: #2b2b2b;
+    -fx-text-fill: #ffffff;
+}
+
+.session-scroll {
+    -fx-background: transparent;
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.session-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.user-chip {
+    -fx-text-fill: #b4b4b4;
+    -fx-padding: 4 0 0 0;
+}
+
+.avatar {
+    -fx-background-color: #3a3a3a;
+    -fx-background-radius: 14;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+    -fx-max-width: 28;
+    -fx-max-height: 28;
+    -fx-alignment: center;
+    -fx-text-fill: #d8d8d8;
+    -fx-font-size: 11px;
+}
+
+/* ---------- 顶栏 ---------- */
+
+.topbar {
+    -fx-background-color: #1e1e1e;
+    -fx-padding: 12 18 12 18;
+    -fx-border-color: transparent transparent #282828 transparent;
+}
+
+.topbar-title {
+    -fx-text-fill: #e6e6e6;
+    -fx-font-size: 14px;
+}
+
+.ghost-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #8a8a8a;
+    -fx-cursor: hand;
+    -fx-padding: 4 8 4 8;
+}
+
+.ghost-button:hover {
+    -fx-background-color: #2a2a2a;
+    -fx-background-radius: 6;
+}
+
+/* ---------- 输入区 ---------- */
+
+.composer-wrap {
+    -fx-padding: 10 18 16 18;
+    -fx-background-color: #1e1e1e;
+}
+
+.composer-box {
+    -fx-background-color: #262626;
+    -fx-background-radius: 16;
+    -fx-padding: 10 12 10 12;
+    -fx-border-color: #333333;
+    -fx-border-radius: 16;
+}
+
+.composer-input {
+    -fx-background-color: transparent;
+    -fx-control-inner-background: transparent;
+    -fx-text-fill: #e8e8e8;
+    -fx-prompt-text-fill: #6e6e6e;
+    -fx-highlight-fill: #3d5afe;
+    -fx-font-size: 13px;
+}
+
+.composer-input .content {
+    -fx-background-color: transparent;
+}
+
+.composer-input .scroll-pane,
+.composer-input .scroll-pane .viewport {
+    -fx-background-color: transparent;
+}
+
+.round-button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #d6d6d6;
+    -fx-background-radius: 16;
+    -fx-min-width: 32;
+    -fx-min-height: 32;
+    -fx-max-width: 32;
+    -fx-max-height: 32;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+}
+
+.round-button:hover {
+    -fx-background-color: #3f3f3f;
+}
+
+.send-button {
+    -fx-background-color: #4d6bfe;
+    -fx-text-fill: #ffffff;
+    -fx-background-radius: 16;
+    -fx-min-width: 32;
+    -fx-min-height: 32;
+    -fx-max-width: 32;
+    -fx-max-height: 32;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-font-size: 14px;
+}
+
+.send-button:hover {
+    -fx-background-color: #5f7bff;
+}
+
+.send-button:disabled {
+    -fx-background-color: #2f3550;
+    -fx-text-fill: #7d87b0;
+}
+
+.stop-button {
+    -fx-background-color: #b3453f;
+    -fx-text-fill: #ffffff;
+    -fx-background-radius: 16;
+    -fx-min-width: 32;
+    -fx-min-height: 32;
+    -fx-max-width: 32;
+    -fx-max-height: 32;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-font-size: 13px;
+}
+
+.stop-button:hover {
+    -fx-background-color: #c8524c;
+}
+
+.model-picker {
+    -fx-background-color: transparent;
+    -fx-text-fill: #a8a8a8;
+    -fx-border-color: transparent;
+    -fx-cursor: hand;
+    -fx-font-size: 12px;
+}
+
+.model-picker > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #a8a8a8;
+    -fx-padding: 0 4 0 4;
+}
+
+.model-picker > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 0 4;
+}
+
+.model-picker > .arrow-button > .arrow {
+    -fx-background-color: #8a8a8a;
+}
+
+.hint-label {
+    -fx-text-fill: #6e6e6e;
+    -fx-font-size: 11px;
+}

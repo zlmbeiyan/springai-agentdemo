@@ -4,6 +4,7 @@ import io.github.javaside.springai.codetui.CodeTuiApplication;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
+import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
 import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.AnimationTimer;
@@ -41,6 +42,7 @@ public final class DesktopController {
 
     private volatile CodeTuiApplication.Assembled assembled;
     private volatile Disposable currentTurn;
+    private volatile Path root;
     private boolean wasIdle = true;
     private boolean lastBusy;
 
@@ -71,6 +73,7 @@ public final class DesktopController {
 
     /** 装配 Agent（后台线程；失败与无 key 都只提示，不弹异常框）。 */
     public void assembleAsync(Path root, String sessionId) {
+        this.root = root;
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
@@ -93,6 +96,10 @@ public final class DesktopController {
         this.assembled = result;
         state.pushInfo("已连接模型：" + result.registry().active().id()
                 + "/" + result.registry().activeModelId());
+        Path workspace = root;
+        if (workspace != null) {
+            composer.setModelPicker(new ModelPicker(result.registry(), workspace));
+        }
     }
 
     /** 装配是否完成（冒烟用）。 */

@@ -1,6 +1,8 @@
 package io.github.javaside.springai.codetui.desktop;
 
 import io.github.javaside.springai.codetui.CodeTuiApplication;
+import io.github.javaside.springai.codetui.agent.goal.GoalManager;
+import io.github.javaside.springai.codetui.agent.goal.GoalStateSnapshot;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
@@ -13,9 +15,12 @@ import javafx.application.Platform;
 import javafx.stage.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.Message;
 import reactor.core.Disposable;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 桌面端的帧驱动控制器：把 {@code ConversationState} 的脏位翻译成 WebView 更新，
@@ -45,6 +50,8 @@ public final class DesktopController {
     private volatile CodeTuiApplication.Assembled assembled;
     private volatile Disposable currentTurn;
     private volatile Path root;
+    private volatile String currentSessionId;
+    private Consumer<String> onSessionChanged = id -> { };
     private boolean wasIdle = true;
     private boolean lastBusy;
     /** 状态行节流计数：无脏位时每 10 帧刷一次（配额倒计时/后台任务数需要周期性更新）。 */
@@ -80,6 +87,7 @@ public final class DesktopController {
     /** 装配 Agent（后台线程；失败与无 key 都只提示，不弹异常框）。 */
     public void assembleAsync(Path root, String sessionId) {
         this.root = root;
+        this.currentSessionId = sessionId;
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
@@ -100,12 +108,80 @@ public final class DesktopController {
 
     void attach(CodeTuiApplication.Assembled result) {
         this.assembled = result;
+        replayIfResumed(result);
         state.pushInfo("已连接模型：" + result.registry().active().id()
                 + "/" + result.registry().activeModelId());
         Path workspace = root;
         if (workspace != null) {
             composer.setModelPicker(new ModelPicker(result.registry(), workspace));
         }
+    }
+
+    /**
+     * 恢复历史：与 {@code CodeTuiApplication.main} 的 -c 分支同一套口径
+     * （goal 快照 {@code restoreFrom} 后交给 {@code replayHistory} 三参重载）。
+     *
+     * <p>新会话没有历史文件，{@code getMessages} 返回空表，直接跳过——不能凭空打出
+     * 「已恢复会话（0 轮对话）」的头尾两行。
+     */
+    private void replayIfResumed(CodeTuiApplication.Assembled result) {
+        String sessionId = currentSessionId;
+        if (sessionId == null) {
+            return;
+        }
+        List<Message> history;
+        try {
+            history = result.runtime().sessionService().getMessages(sessionId);
+        } catch (RuntimeException e) {
+            log.warn("读取会话历史失败（{}）", e.toString());
+            return;
+        }
+        if (history.isEmpty()) {
+            return;
+        }
+        GoalManager goalManager = result.agent().goal();
+        GoalStateSnapshot restored = (goalManager != null && goalManager.restoreFrom(sessionId))
+                ? goalManager.snapshot()
+                : null;
+        state.replayHistory(history, "已恢复会话", restored);
+    }
+
+    /**
+     * 切换 / 新建会话：先取消旧回合并关闭旧装配，再以新 sessionId 重新装配。
+     *
+     * <p>顺序不能反：旧装配不关会留下 MCP 子进程与 goal 线程池；旧回合不取消，
+     * 它的迟到事件会写进新会话（见 {@link SessionSwitchGuard}）。
+     */
+    public void switchSession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        SessionSwitchGuard.cancelRunningTurn(state);
+
+        CodeTuiApplication.Assembled old = assembled;
+        this.assembled = null;
+        if (old != null) {
+            old.mcpRegistry().close();
+            old.goalRunner().close();
+        }
+
+        state.drainPending();          // 丢弃旧会话残留输出，避免串到新会话
+        conversation.clear();
+        onSessionChanged.accept(sessionId);
+
+        Path workspace = root;
+        if (workspace != null) {
+            assembleAsync(workspace, sessionId);
+        }
+    }
+
+    /** 会话 id 变化时回调（顶栏标题、侧栏高亮）。 */
+    public void setOnSessionChanged(Consumer<String> listener) {
+        this.onSessionChanged = listener == null ? id -> { } : listener;
+    }
+
+    public String currentSessionId() {
+        return currentSessionId;
     }
 
     /** 装配是否完成（冒烟用）。 */

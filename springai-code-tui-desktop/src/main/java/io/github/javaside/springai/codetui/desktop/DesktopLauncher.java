@@ -68,11 +68,14 @@ public final class DesktopLauncher extends Application {
                 state, new DesktopUiListener(), conversation, composer, statusBar, stage);
 
         sidebar.setOnNewSession(() -> {
-            conversation.clear();
             topBar.setTitle("新会话");
-            state.pushInfo("已开始新会话（会话切换与恢复在 Task 7 接入）");
+            controller.switchSession(SessionIds.newId());
         });
-        sidebar.setOnSelect(id -> state.pushInfo("会话 " + id + " 的恢复能力在 Task 7 接入"));
+        sidebar.setOnSelect(id -> controller.switchSession(id));
+        controller.setOnSessionChanged(id -> {
+            topBar.setTitle(sidebar.titleOf(id));
+            sidebar.select(id);
+        });
 
         BorderPane main = new BorderPane();
         main.setTop(topBar);

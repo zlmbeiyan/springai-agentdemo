@@ -144,6 +144,21 @@ public final class SessionSidebar extends VBox {
         rebuild();
     }
 
+    /** 会话标题：优先首条用户消息摘要，没有则退回 id；列表里找不到视为新会话。 */
+    public String titleOf(String sessionId) {
+        if (sessionId == null) {
+            return "新会话";
+        }
+        for (SessionCatalog.SessionSummary summary : sessions) {
+            if (summary.id().equals(sessionId)) {
+                return summary.digest() == null || summary.digest().isBlank()
+                        ? summary.id()
+                        : summary.digest();
+            }
+        }
+        return "新会话";
+    }
+
     private void rebuild() {
         sessionList.getChildren().clear();
         if (sessions.isEmpty()) {

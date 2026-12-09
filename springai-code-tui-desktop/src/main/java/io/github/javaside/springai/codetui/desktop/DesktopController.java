@@ -3,10 +3,12 @@ package io.github.javaside.springai.codetui.desktop;
 import io.github.javaside.springai.codetui.CodeTuiApplication;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
+import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.stage.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.Disposable;
@@ -34,6 +36,7 @@ public final class DesktopController {
     private final ConversationView conversation;
     private final ComposerPane composer;
     private final DesktopSessionBridge bridge;
+    private final ModalCoordinator modal;
     private final AnimationTimer timer;
 
     private volatile CodeTuiApplication.Assembled assembled;
@@ -42,12 +45,13 @@ public final class DesktopController {
     private boolean lastBusy;
 
     public DesktopController(ConversationState state, DesktopUiListener listener,
-                             ConversationView conversation, ComposerPane composer) {
+                             ConversationView conversation, ComposerPane composer, Window owner) {
         this.state = state;
         this.listener = listener;
         this.conversation = conversation;
         this.composer = composer;
         this.bridge = new DesktopSessionBridge(state, this::submitNow);
+        this.modal = new ModalCoordinator(bridge, owner);
 
         state.setUiChangeListener(listener);
         composer.setOnSend(this::submit);
@@ -163,6 +167,10 @@ public final class DesktopController {
             composer.setBusy(busy);
             lastBusy = busy;
         }
+
+        // 先处理模态再出队：对话框展示期间若有排队消息被提交，会出现「新回合 + 待审批请求」并发，
+        // 工具线程与 UI 都难以对齐。
+        modal.poll();
 
         ConversationState.Queued next = QueueDrain.nextIfReady(state);
         if (next != null) {

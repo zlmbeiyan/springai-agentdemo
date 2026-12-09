@@ -56,7 +56,7 @@ public final class DesktopLauncher extends Application {
         ConversationView conversation = new ConversationView();
         ComposerPane composer = new ComposerPane();
         ConversationState state = new ConversationState();
-        DesktopController controller = new DesktopController(state, new DesktopUiListener(), conversation, composer);
+        DesktopController controller = new DesktopController(state, new DesktopUiListener(), conversation, composer, stage);
 
         BorderPane root = new BorderPane();
         root.setCenter(conversation.node());

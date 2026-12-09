@@ -64,6 +64,7 @@
         <module>springai-tamboui-demo</module>
         <module>springai-tamboui-inline-patch</module>
         <module>springai-code-tui</module>
+        <module>springai-code-tui-desktop</module>
     </modules>
 
     <properties>

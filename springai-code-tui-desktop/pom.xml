@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.javaside</groupId>
+        <artifactId>springai-agentdemo</artifactId>
+        <version>1.33.0</version>
+    </parent>
+
+    <artifactId>springai-code-tui-desktop</artifactId>
+    <name>springai-code-tui-desktop</name>
+    <description>code-tui 的 JavaFX 桌面前端（复用 agent 核心与 ConversationState，不改 TUI/headless）</description>
+
+    <properties>
+        <!--
+          JavaFX 21 是 LTS，且是最后一个仍支持 JDK 17 的大版本（23+ 要求 JDK 21+）。
+          本模块与仓库其余部分一样锁 release 17，故版本不能往上抬。
+        -->
+        <javafx.version>21.0.5</javafx.version>
+    </properties>
+
+    <dependencies>
+        <!-- 核心 + 装配入口（assemble）+ TUI 的状态机 ConversationState 都在这里；
+             MVP 阶段以模块依赖引用，阶段 4 再评估是否抽 springai-code-tui-core。 -->
+        <dependency>
+            <groupId>io.github.javaside</groupId>
+            <artifactId>springai-code-tui</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- JavaFX：不加平台 classifier，由 OpenJFX 的 pom 按 os profile 解析 win 分类器
+             （实测 org.openjfx:javafx-controls:21.0.5:jar:win 可从 Central 解析）。 -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-web</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

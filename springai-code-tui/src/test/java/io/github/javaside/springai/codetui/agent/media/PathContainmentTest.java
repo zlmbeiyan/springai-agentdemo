@@ -66,7 +66,8 @@ class PathContainmentTest {
         Files.createDirectories(f.getParent());
         Files.writeString(f, "x");
         String rel = PathContainment.relativeToRoot(f, root);
-        assertEquals("sub/shot.png".replace('/', java.io.File.separatorChar), rel);
+        // 契约：引用块路径一律 '/'，与平台分隔符无关（值会随会话文件跨平台流转）
+        assertEquals("sub/shot.png", rel);
         assertFalse(rel.startsWith(".."), "不得是跨越式相对路径");
     }
 
@@ -112,7 +113,7 @@ class PathContainmentTest {
         }
         // root 带链、file 给解链后的真实路径——不解 root 的链就会误判越界
         String rel = PathContainment.relativeToRoot(f.toRealPath(), linkRoot);
-        assertEquals("sub/shot.png".replace('/', java.io.File.separatorChar), rel,
+        assertEquals("sub/shot.png", rel,
                 "两边解链后 relativize 应保留子目录；丢了解链会误判越界、回退成裸文件名 shot.png");
         assertFalse(rel.contains(".."), "不得含 ..");
     }

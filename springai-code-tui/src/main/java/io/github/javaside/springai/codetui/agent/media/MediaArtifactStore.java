@@ -46,7 +46,8 @@ public final class MediaArtifactStore {
         }
         Optional<int[]> dim = ImageDimensions.of(bytes);
         return new MediaArtifact(
-                sha, target, root.relativize(target).toString(),
+                // 与 PathContainment.relativeToRoot 同一口径：引用块路径一律 '/'，见那里的说明
+                sha, target, root.relativize(target).toString().replace('\\', '/'),
                 sniffed.mimeType(), declaredMimeType, sniffed.kind(),
                 bytes.length,
                 dim.map(d -> d[0]).orElse(null), dim.map(d -> d[1]).orElse(null), null,

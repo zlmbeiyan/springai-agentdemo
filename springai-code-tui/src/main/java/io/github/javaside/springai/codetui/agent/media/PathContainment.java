@@ -33,8 +33,10 @@ public final class PathContainment {
      *  跨越式路径。若仍越界（file 真的不在 root 下）→ 回退文件名，不泄漏绝对结构。 */
     public static String relativeToRoot(Path file, Path root) {
         Path rf = real(file), rr = real(root);
-        if (rf.startsWith(rr)) return rr.relativize(rf).toString();
-        return rf.getFileName().toString();
+        String rel = rf.startsWith(rr) ? rr.relativize(rf).toString() : rf.getFileName().toString();
+        // 统一 '/' 分隔：这个值会写进引用块并随会话文件持久化，反斜杠在 POSIX 上只是普通文件名字符，
+        // 跨平台恢复时路径会解析不到（Windows 上两个引用块测试因此长期是红的）。
+        return rel.replace('\\', '/');
     }
 
     /** toRealPath 解符号链接；文件不存在等异常时回退 absolute+normalize（不解链，尽力而为）。 */

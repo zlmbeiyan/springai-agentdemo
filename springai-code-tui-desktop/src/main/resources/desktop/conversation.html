@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>conversation</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.55;
+    margin: 0; padding: 16px;
+    background: #1e1e1e; color: #d4d4d4;
+    overflow-x: hidden;
+  }
+  .msg { margin: 10px 0; padding: 10px 14px; border-radius: 10px; word-wrap: break-word; }
+  .user { background: #0e639c; color: #ffffff; margin-left: 18%; white-space: pre-wrap; }
+  .assistant { background: #252526; }
+  .tool { margin: 6px 0; padding-left: 8px; border-left: 3px solid #555555; }
+  .tool.running { border-left-color: #dcdcaa; }
+  .tool.ok { border-left-color: #4ec9b0; }
+  .tool.fail { border-left-color: #f14c4c; }
+  .tool summary { cursor: pointer; color: #9cdcfe; user-select: none; }
+  .tool pre { background: #1a1a1a; padding: 8px; overflow-x: auto; white-space: pre-wrap; margin: 6px 0; }
+  .error { color: #f48771; margin: 6px 0; white-space: pre-wrap; }
+  .info { color: #808080; font-style: italic; margin: 6px 0; }
+  .todo { color: #dcdcaa; margin: 6px 0; }
+  .subagent { color: #c586c0; margin: 6px 0 6px 16px; }
+  .diff { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; margin: 6px 0; }
+  .diff-add { background: #12351f; color: #b5e8a0; }
+  .diff-del { background: #3a1a1a; color: #f0a0a0; }
+  .diff-ctx { color: #999999; }
+  .line { white-space: pre-wrap; }
+  pre.code { background: #1a1a1a; padding: 10px; border-radius: 6px; overflow-x: auto; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; background: #2d2d2d; padding: 1px 4px; border-radius: 3px; }
+  pre.code code { background: transparent; padding: 0; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  th, td { border: 1px solid #444444; padding: 4px 10px; }
+  th { background: #2d2d2d; }
+  h1, h2, h3 { margin: 12px 0 6px; font-weight: 600; }
+  #streaming {
+    margin: 10px 0; padding: 10px 14px;
+    background: #252526; border-radius: 10px;
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  #streaming:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="log"></div>
+<div id="streaming"></div>
+<script>
+  // 所有文本在 Java 侧已完成 HTML 转义（MarkdownHtmlRenderer），这里只负责插入。
+  // 传入的 html 由 JsonStrings.quote 转成合法 JS 字面量，避免模型输出里的引号/换行造成语法错误。
+  function appendEvent(html) {
+    var log = document.getElementById('log');
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    log.appendChild(holder);
+    scrollToBottom();
+  }
+
+  function updateStreaming(text) {
+    document.getElementById('streaming').textContent = text;
+    scrollToBottom();
+  }
+
+  // 只清空流式区：最终内容已由 drainOutput 的 ASSISTANT 行走 appendEvent 进来，
+  // 这里再拼一次会重复。
+  function finishStreaming() {
+    document.getElementById('streaming').textContent = '';
+  }
+
+  function clearAll() {
+    document.getElementById('log').innerHTML = '';
+    document.getElementById('streaming').textContent = '';
+  }
+
+  function scrollToBottom() {
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+</script>
+</body>
+</html>

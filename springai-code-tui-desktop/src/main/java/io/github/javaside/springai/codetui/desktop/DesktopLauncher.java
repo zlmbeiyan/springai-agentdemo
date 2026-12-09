@@ -1,11 +1,12 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.desktop.view.ConversationView;
+import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
-import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -16,9 +17,8 @@ import java.util.Map;
 /**
  * 桌面端入口。
  *
- * <p>本任务只落「能起来」的最小骨架：key 检测 → 空窗口 → {@code --smoke} 自退。
- * 装配（{@code CodeTuiApplication.assemble}）与对话区在后续任务接入，
- * 这样每一步都能单独验证，出问题时不必在一堆 UI 代码里猜是哪层坏了。
+ * <p>当前进度：key 检测 → 窗口 + 对话区（WebView）→ {@code --smoke} 灌样例并自退。
+ * Agent 装配与输入区在后续任务接入；每一步都能单独验证，出问题时不必在一堆 UI 代码里猜是哪层坏了。
  */
 public final class DesktopLauncher extends Application {
 
@@ -49,21 +49,46 @@ public final class DesktopLauncher extends Application {
             return;
         }
 
+        ConversationView conversation = new ConversationView();
         BorderPane root = new BorderPane();
-        root.setCenter(new Label("桌面端骨架：对话区将在后续任务接入。\n工作目录：" + System.getProperty("user.dir")));
+        root.setCenter(conversation.node());
         stage.setTitle("springai-code-tui");
         stage.setScene(new Scene(root, 1100, 760));
         stage.show();
 
         if (isSmokeRun()) {
+            seedSmokeContent(conversation);
             PauseTransition pause = new PauseTransition(Duration.seconds(2));
-            pause.setOnFinished(e -> Platform.exit());
+            pause.setOnFinished(e -> {
+                // 冒烟断言：内容真的进了 DOM（0 表示渲染链路断了，而不是「窗口能开」就算过）
+                System.err.println("[smoke] 渲染块数=" + conversation.renderedBlocks());
+                Platform.exit();
+            });
             pause.play();
         }
     }
 
     private boolean isSmokeRun() {
         return getParameters().getRaw().contains(SMOKE_FLAG);
+    }
+
+    /**
+     * {@code --smoke} 的样例内容：每种 {@link OutputLine.Kind} 各来一条，
+     * 让冒烟覆盖「纯文本 / Markdown / 代码块 / 表格 / diff / 工具卡片」全部渲染分支。
+     * 只在冒烟路径调用，正常启动不会出现这些假数据。
+     */
+    private static void seedSmokeContent(ConversationView view) {
+        view.append(new OutputLine("这是用户消息", OutputLine.Kind.USER));
+        view.append(new OutputLine(
+                "这是 **assistant** 回复，含 `行内代码`：\n\n"
+                        + "```java\nint a = 1;\n```\n\n"
+                        + "| 列1 | 列2 |\n|---|---|\n| 1 | 2 |",
+                OutputLine.Kind.ASSISTANT));
+        view.append(new OutputLine("+added line", OutputLine.Kind.DIFF));
+        view.append(new OutputLine("-removed line", OutputLine.Kind.DIFF));
+        view.append(new OutputLine("ls -la", OutputLine.Kind.TOOL_OK, "Bash", "{}"));
+        view.append(new OutputLine("bash: not found", OutputLine.Kind.TOOL_FAIL, "Bash", "{}"));
+        view.append(new OutputLine("系统提示一行", OutputLine.Kind.INFO));
     }
 
     /**

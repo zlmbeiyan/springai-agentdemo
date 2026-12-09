@@ -5,6 +5,7 @@ import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
+import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
 import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.AnimationTimer;
@@ -38,6 +39,7 @@ public final class DesktopController {
     private final ComposerPane composer;
     private final DesktopSessionBridge bridge;
     private final ModalCoordinator modal;
+    private final StatusBarPane statusBar;
     private final AnimationTimer timer;
 
     private volatile CodeTuiApplication.Assembled assembled;
@@ -45,13 +47,17 @@ public final class DesktopController {
     private volatile Path root;
     private boolean wasIdle = true;
     private boolean lastBusy;
+    /** 状态行节流计数：无脏位时每 10 帧刷一次（配额倒计时/后台任务数需要周期性更新）。 */
+    private int statusFrame;
 
     public DesktopController(ConversationState state, DesktopUiListener listener,
-                             ConversationView conversation, ComposerPane composer, Window owner) {
+                             ConversationView conversation, ComposerPane composer,
+                             StatusBarPane statusBar, Window owner) {
         this.state = state;
         this.listener = listener;
         this.conversation = conversation;
         this.composer = composer;
+        this.statusBar = statusBar;
         this.bridge = new DesktopSessionBridge(state, this::submitNow);
         this.modal = new ModalCoordinator(bridge, owner);
 
@@ -141,6 +147,12 @@ public final class DesktopController {
         }
     }
 
+    private void refreshStatus() {
+        statusBar.update(StatusText.format(state.status(), state.activeTool(), state.retryLabel(),
+                state.quotaWaitDeadline(), state.isCompacting(),
+                state.backgroundRunningCount(), System.currentTimeMillis()));
+    }
+
     private Disposable submitNow(String text) {
         CodeTuiApplication.Assembled a = assembled;
         if (a == null) {
@@ -161,6 +173,10 @@ public final class DesktopController {
             if (!streaming.isEmpty()) {
                 conversation.updateStreaming(streaming);
             }
+            refreshStatus();
+        } else if (++statusFrame >= 10) {
+            statusFrame = 0;
+            refreshStatus();          // 无脏位时也要周期性刷新：配额倒计时与后台任务数会自己变
         }
 
         boolean idle = state.isIdle();

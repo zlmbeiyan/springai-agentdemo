@@ -4,6 +4,7 @@ import io.github.javaside.springai.codetui.agent.session.SessionIds;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.SessionSidebar;
+import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
 import io.github.javaside.springai.codetui.desktop.view.TopBar;
 import io.github.javaside.springai.codetui.ui.ConversationState;
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
@@ -13,6 +14,7 @@ import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
@@ -60,8 +62,10 @@ public final class DesktopLauncher extends Application {
         TopBar topBar = new TopBar();
         ConversationView conversation = new ConversationView();
         ComposerPane composer = new ComposerPane();
+        StatusBarPane statusBar = new StatusBarPane();
         ConversationState state = new ConversationState();
-        DesktopController controller = new DesktopController(state, new DesktopUiListener(), conversation, composer, stage);
+        DesktopController controller = new DesktopController(
+                state, new DesktopUiListener(), conversation, composer, statusBar, stage);
 
         sidebar.setOnNewSession(() -> {
             conversation.clear();
@@ -73,7 +77,7 @@ public final class DesktopLauncher extends Application {
         BorderPane main = new BorderPane();
         main.setTop(topBar);
         main.setCenter(conversation.node());
-        main.setBottom(composer);
+        main.setBottom(new VBox(statusBar, composer));
 
         BorderPane root = new BorderPane();
         root.setLeft(sidebar);

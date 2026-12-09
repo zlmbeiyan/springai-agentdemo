@@ -137,10 +137,22 @@
     -fx-background-radius: 6;
 }
 
+/* ---------- 状态行 ---------- */
+
+.statusbar {
+    -fx-background-color: #1e1e1e;
+    -fx-padding: 2 20 0 20;
+}
+
+.status-text {
+    -fx-text-fill: #6e6e6e;
+    -fx-font-size: 11px;
+}
+
 /* ---------- 输入区 ---------- */
 
 .composer-wrap {
-    -fx-padding: 10 18 16 18;
+    -fx-padding: 4 18 16 18;
     -fx-background-color: #1e1e1e;
 }
 

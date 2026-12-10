@@ -39,7 +39,7 @@ models:
     type: openai
     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     api-key: ${DASHSCOPE_API_KEY}
-    model: deepseek-v4.1-flash
+    model: qwen4-max
     temperature: 0.7
 
   # ── OpenAI（或任意 OpenAI 兼容网关）────────────────────

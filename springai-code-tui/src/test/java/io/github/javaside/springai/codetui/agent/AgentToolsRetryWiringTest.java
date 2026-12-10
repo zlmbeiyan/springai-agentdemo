@@ -13,7 +13,7 @@ import io.github.javaside.springai.codetui.agent.llm.StreamRetryConfig;
 import io.github.javaside.springai.codetui.agent.llm.StreamRetryConfig.StreamRetryMode;
 import io.github.javaside.springai.codetui.agent.media.VisionMaterializingChatModel;
 import io.github.javaside.springai.codetui.agent.seam.StubListener;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.messages.AssistantMessage;

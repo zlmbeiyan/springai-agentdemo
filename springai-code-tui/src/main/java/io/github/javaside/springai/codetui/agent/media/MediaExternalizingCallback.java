@@ -143,7 +143,7 @@ public final class MediaExternalizingCallback implements ToolCallback {
     }
 
     /** 项目外真实文件的快照引用：复制进 artifacts（内容寻址 + 原子写 + 去重由 store 负责），
-     *  与 {@code CodeTuiView.copyIntoArtifacts} 对用户附件的策略一致。失败返回 null（不抛）。 */
+     *  与 UI 层 对用户附件的策略一致。失败返回 null（不抛）。 */
     private MediaArtifact copyIntoStore(Path file) {
         try {
             byte[] bytes = Files.readAllBytes(file);

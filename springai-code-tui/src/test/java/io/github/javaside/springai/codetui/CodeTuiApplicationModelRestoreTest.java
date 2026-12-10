@@ -4,7 +4,7 @@ import io.github.javaside.springai.codetui.agent.llm.AnthropicProvider;
 import io.github.javaside.springai.codetui.agent.llm.DeepSeekProvider;
 import io.github.javaside.springai.codetui.agent.llm.ModelPreference;
 import io.github.javaside.springai.codetui.agent.llm.ProviderRegistry;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,7 +35,7 @@ class CodeTuiApplicationModelRestoreTest {
         ProviderRegistry reg = registry();
         ConversationState state = new ConversationState();
 
-        CodeTuiApplication.restoreLastModel(reg, root, state);
+        CodeTuiApplication.restoreLastModel(reg, root, state::pushInfo);
 
         assertEquals("claude-opus-5", reg.activeModelId());
         assertEquals("anthropic", reg.active().id(), "跨家恢复：provider 也要跟着切");
@@ -53,7 +53,7 @@ class CodeTuiApplicationModelRestoreTest {
         ProviderRegistry reg = registry();      // 没有 openai ⇒ gpt-5.5 选不中
         ConversationState state = new ConversationState();
 
-        CodeTuiApplication.restoreLastModel(reg, root, state);
+        CodeTuiApplication.restoreLastModel(reg, root, state::pushInfo);
 
         assertEquals("deepseek-v4-pro", reg.activeModelId(), "选不中就该保持默认");
         List<ConversationState.OutputLine> lines = state.drainPending();
@@ -69,7 +69,7 @@ class CodeTuiApplicationModelRestoreTest {
         ProviderRegistry reg = registry();
         ConversationState state = new ConversationState();
 
-        CodeTuiApplication.restoreLastModel(reg, root, state);
+        CodeTuiApplication.restoreLastModel(reg, root, state::pushInfo);
 
         assertEquals("deepseek-v4-pro", reg.activeModelId());
         assertTrue(state.drainPending().isEmpty(), "首次运行不该冒出任何提示");

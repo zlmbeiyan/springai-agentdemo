@@ -1,5 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.CodeTuiApplication;
 import javafx.application.Application;
 
 /**
@@ -17,6 +18,9 @@ public final class DesktopMain {
     }
 
     public static void main(String[] args) {
+        // 原 CLI 入口在 main 里装 JUL→SLF4J 桥；入口移除后移交到这里，
+        // 否则 OkHttp 等第三方库的 JUL 日志在 GUI 下会直接丢失。
+        CodeTuiApplication.installJulBridge();
         Application.launch(DesktopLauncher.class, args);
     }
 }

@@ -2,7 +2,7 @@ package io.github.javaside.springai.codetui.desktop.view;
 
 import io.github.javaside.springai.codetui.desktop.render.JsonStrings;
 import io.github.javaside.springai.codetui.desktop.render.MarkdownHtmlRenderer;
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import javafx.concurrent.Worker;
 import javafx.scene.Node;
 import javafx.scene.web.WebEngine;

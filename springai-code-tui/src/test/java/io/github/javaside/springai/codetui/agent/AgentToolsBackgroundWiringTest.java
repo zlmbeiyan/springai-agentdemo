@@ -9,7 +9,7 @@ import io.github.javaside.springai.codetui.agent.permission.PermissionConfig;
 import io.github.javaside.springai.codetui.agent.permission.PermissionEngine;
 import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.subagent.SubagentSpec;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;

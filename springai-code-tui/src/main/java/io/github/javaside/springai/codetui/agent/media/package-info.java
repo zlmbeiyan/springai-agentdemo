@@ -7,8 +7,12 @@
  * {@code VisionMaterializingChatModel} 在 ChatModel 层做物化包装）； ③ 预算与保真
  * （{@code VisionBudget} 限流、{@code ImagePreparer} 压缩、magic bytes 嗅探防伪装）。
  *
- * <p><b>依赖方向</b>：叶子级（28 个类，依赖图最大子包），零 agent 内部依赖——被 llm
- * （视觉包装，引用面最广）、seam、ui（附件探测、产物预览）以及装配层与 mcp（工具装饰链
+ * <p>输入框附件探测（{@link ImageAttachmentDetector} + {@link DetectedImage}）于 2026-12-11
+ * 从 {@code ui} 移入本包：它要的魔数嗅探、尺寸解析、张数上限全在这里，留在 UI 包等于让 UI
+ * 反向定义媒体判定口径。UI 只是调用方。
+ *
+ * <p><b>依赖方向</b>：叶子级（依赖图最大子包），零 agent 内部跨子包依赖——被 llm
+ * （视觉包装，引用面最广）、seam、ui（产物预览）以及装配层与 mcp（工具装饰链
  * 拼装处）单向消费。
  */
 package io.github.javaside.springai.codetui.agent.media;

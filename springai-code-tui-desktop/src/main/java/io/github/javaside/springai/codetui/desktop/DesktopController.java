@@ -8,7 +8,7 @@ import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
 import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.stage.Window;

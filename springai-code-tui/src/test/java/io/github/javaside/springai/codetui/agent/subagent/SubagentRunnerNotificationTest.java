@@ -5,7 +5,7 @@ import io.github.javaside.springai.codetui.agent.llm.LlmProvider;
 import io.github.javaside.springai.codetui.agent.llm.ModelOption;
 import io.github.javaside.springai.codetui.agent.llm.ProviderRegistry;
 import io.github.javaside.springai.codetui.agent.seam.StubListener;
-import io.github.javaside.springai.codetui.ui.update.UiDirty;
+import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;

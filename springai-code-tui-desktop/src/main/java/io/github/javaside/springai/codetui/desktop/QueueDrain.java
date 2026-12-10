@@ -1,6 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 
 /**
  * 排队消息的出队判定。

@@ -1,6 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
-import io.github.javaside.springai.codetui.ui.ConversationState.Status;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.Status;
 
 import java.util.ArrayList;
 import java.util.List;

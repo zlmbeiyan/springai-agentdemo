@@ -1,8 +1,8 @@
 package io.github.javaside.springai.codetui.desktop;
 
 import io.github.javaside.springai.codetui.agent.seam.ModalRequest;
-import io.github.javaside.springai.codetui.ui.ConversationState;
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import reactor.core.Disposable;
 
 import java.util.Collections;

@@ -32,7 +32,7 @@ import java.util.function.Function;
  * <p><b>并发</b>：{@code /reload} 由 UI 线程调用、委派调用可能正在飞行——delegate 用
  * {@code volatile} 字段原子替换，转发方每次只读一次引用；在飞调用持有的旧 delegate 引用继续
  * 用完即弃（旧 delegate 不可变：其 specs map 构建完成后无人再写，路由闭包只读）。这与 MCP
- * reload 需要 busy 守卫（{@code CodeTuiView.reloadMcpConfig}：回合中摘工具/关连接会撞在飞
+ * reload 需要 busy 守卫（桌面端 reloadMcpConfig：回合中摘工具/关连接会撞在飞
  * 调用）不同——代理换快照不关连接、不摘在飞工具，旧 delegate 自然存活到调用结束，故无需守卫。
  *
  * <p>与 {@code ReloadableSkillTool} 的差异：<b>无空兜底</b>（specs 永远 ≥ 内置 4 个，factory

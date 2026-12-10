@@ -9,7 +9,7 @@ import io.github.javaside.springai.codetui.agent.subagent.SubagentLoader;
 import io.github.javaside.springai.codetui.agent.subagent.SubagentReloader;
 import io.github.javaside.springai.codetui.agent.subagent.SubagentSpec;
 import io.github.javaside.springai.codetui.agent.subagent.SubagentTool;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

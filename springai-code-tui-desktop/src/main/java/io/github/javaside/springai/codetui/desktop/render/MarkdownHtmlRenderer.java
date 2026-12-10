@@ -1,6 +1,6 @@
 package io.github.javaside.springai.codetui.desktop.render;
 
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;

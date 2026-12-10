@@ -1,7 +1,7 @@
 package io.github.javaside.springai.codetui.agent.goal;
 
 import io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator;
-import io.github.javaside.springai.codetui.ui.update.UiChangeListener;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeListener;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

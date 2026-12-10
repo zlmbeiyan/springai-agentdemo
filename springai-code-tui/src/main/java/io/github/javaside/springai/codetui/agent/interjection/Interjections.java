@@ -1,8 +1,8 @@
 package io.github.javaside.springai.codetui.agent.interjection;
 
-import io.github.javaside.springai.codetui.ui.update.UiChangeListener;
-import io.github.javaside.springai.codetui.ui.update.UiChangeSource;
-import io.github.javaside.springai.codetui.ui.update.UiDirty;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeListener;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeSource;
+import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

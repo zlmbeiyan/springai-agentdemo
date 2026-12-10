@@ -7,7 +7,6 @@ import io.github.javaside.springai.codetui.agent.session.UserTextStripper;
 // 嵌套类同包也须显式导入：简单名只对同包的顶层类型生效，OutputLine 在 ConversationState 里。
 import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine.Kind;
-import dev.tamboui.text.TerminalWidth;   // 口径：组合序列（keycap/VS16）按终端实际渲染宽度
 import org.springaicommunity.agent.tools.TodoWriteTool.Todos;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -186,9 +185,9 @@ final class HistoryReplay {
         if (oneLine.length() > 200) {
             oneLine = oneLine.substring(0, 200);
         }
-        if (TerminalWidth.of(oneLine) <= 80) {
+        if (TextWidth.of(oneLine) <= 80) {
             return oneLine;
         }
-        return TerminalWidth.substringByWidth(oneLine, 79) + "…";
+        return TextWidth.substringByWidth(oneLine, 79) + "…";
     }
 }

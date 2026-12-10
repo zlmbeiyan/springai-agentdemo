@@ -14,7 +14,6 @@ import io.github.javaside.springai.codetui.agent.seam.PlanRequest;
 import io.github.javaside.springai.codetui.agent.state.update.UiChangeListener;
 import io.github.javaside.springai.codetui.agent.state.update.UiChangeSource;
 import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
-import dev.tamboui.text.TerminalWidth;   // 口径：组合序列（keycap/VS16）按终端实际渲染宽度
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.Message;
@@ -27,13 +26,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 线程安全共享状态，兼任 {@link AgentListener} 落地端。<b>Claude Code 式行内滚动模型</b>：
+ * 线程安全共享状态，兼任 {@link AgentListener} 落地端。**输出按「定稿行 + 在建残段」两层组织**：
  *
  * <ul>
  *   <li><b>pending</b>：已定稿的输出行（带 {@link OutputLine.Kind 类型}，供 UI 分色做层次），
- *       交渲染线程用 {@code InlineTuiRunner.println} 推进终端 scrollback。</li>
- *   <li><b>streaming</b>：在建助手行；凑满整（显示宽度）行即 {@link #takeCompleteStreamingLines}
- *       下沉 scrollback，只把最后残段留在底部 live 区预览。</li>
+ *       由 UI 按帧取走（{@link #drainPending}）。</li>
+ *   <li><b>streaming</b>：在建助手行；凑满整（显示宽度）行即交出去（{@link #takeCompleteStreamingLines}），
+ *       只把最后残段留在 {@link #streaming} 里当「正在生成」预览。</li>
  * </ul>
  *
  * 并发：写在 Reactor 线程、读/输出批消费在 UI 线程；复合操作在 {@code synchronized} 块内完成、标志
@@ -196,7 +195,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
     /**
      * 思考过程增量（模型 reasoning）。与 {@link #streaming} 同生命周期，新回合清空。
      *
-     * <p>只有桌面端读它（渲染成可折叠的思考块）：TUI 的内联区域装不下「边思考边回答」两段并发流，
+     * <p>只有桌面端读它（渲染成可折叠的思考块）：原 TUI 的内联区域装不下「边思考边回答」两段并发流，
      * 保持不读即零行为变化。
      */
     private final StringBuilder reasoning = new StringBuilder();
@@ -212,7 +211,6 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      * 而写错的后果是「任务凭空消失」，用户无从判断它是跑完了还是被吃了。
      */
     private final List<BackgroundEntry> backgroundTasks = new ArrayList<>();
-    private final StringBuilder input = new StringBuilder();
     private volatile Status status = Status.IDLE;
     private volatile String notice = "";
     private volatile String activeTool = "";
@@ -282,14 +280,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
     // 也保证没能 flush 的回合（被 Esc 取消等）不会把记录永远留在集合里。
     private long bypassTurnId = -1L;
 
-    // ── 输入缓冲 ────────────────────────────────────────────────────────
-    public synchronized void typeChar(char c) { notice = ""; input.append(c); }
-    public synchronized void typeString(String s) { notice = ""; input.append(s); }
-    public synchronized void backspace() { if (input.length() > 0) input.deleteCharAt(input.length() - 1); }
-    public synchronized String takeInput() { notice = ""; String s = input.toString(); input.setLength(0); return s; }
-    public synchronized String currentInput() { return input.toString(); }
-
-    /** 追加一条信息行（灰色，进 scrollback）。用于「本回合实际使用的模型」等确定性提示。 */
+    /** 追加一条信息行，用于「本回合实际使用的模型」等确定性提示。 */
     public void pushInfo(String text) {
         Change change;
         synchronized (this) {
@@ -1230,7 +1221,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
             String tag = retryTag(attempt, maxAttempts);
             String prefix = "↻ 重试中 (" + tag + ")：";
             String suffix = "，" + formatBackoff(backoffMs) + " 后重发";
-            pending.add(new OutputLine(prefix + summarizeRetryReason(reason, 80 - TerminalWidth.of(prefix) - TerminalWidth.of(suffix))
+            pending.add(new OutputLine(prefix + summarizeRetryReason(reason, 80 - TextWidth.of(prefix) - TextWidth.of(suffix))
                     + suffix, OutputLine.Kind.INFO));
             status = Status.RETRYING;
             retryLabel = "↻ 重试中 " + tag;
@@ -1257,7 +1248,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
                     .format(java.time.Instant.ofEpochMilli(resetAtEpochMs));
             String prefix = "⏳ 限额等待：将于 " + at + " 自动重试（Esc 取消）：";
             pending.add(new OutputLine(prefix
-                    + summarizeRetryReason(reason, 80 - TerminalWidth.of(prefix)), OutputLine.Kind.INFO));
+                    + summarizeRetryReason(reason, 80 - TextWidth.of(prefix)), OutputLine.Kind.INFO));
             status = Status.RETRYING;
             retryLabel = "⏳ 限额等待";
             retryBackoffText = formatQuotaRemaining(
@@ -1464,8 +1455,8 @@ public final class ConversationState implements AgentListener, UiChangeSource {
         if (toolInput == null) return "";
         String oneLine = toolInput.replaceAll("\\s+", " ").trim();
         if (oneLine.length() > 200) oneLine = oneLine.substring(0, 200);
-        if (TerminalWidth.of(oneLine) <= 80) return oneLine;
-        return TerminalWidth.substringByWidth(oneLine, 79) + "…";
+        if (TextWidth.of(oneLine) <= 80) return oneLine;
+        return TextWidth.substringByWidth(oneLine, 79) + "…";
     }
 
     /**
@@ -1506,17 +1497,17 @@ public final class ConversationState implements AgentListener, UiChangeSource {
     private static String summarizeRetryReason(String reason, int budget) {
         String oneLine = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
         int safeBudget = Math.max(0, budget);
-        if (TerminalWidth.of(oneLine) <= safeBudget) return oneLine;
+        if (TextWidth.of(oneLine) <= safeBudget) return oneLine;
         if (safeBudget == 0) return "";
-        return TerminalWidth.substringByWidth(oneLine, safeBudget - 1) + "…";
+        return TextWidth.substringByWidth(oneLine, safeBudget - 1) + "…";
     }
 
     /** 取首行 + 超长按显示宽度截断（子 agent 结论行用）。 */
     private static String firstLine(String s) {
         if (s == null || s.isEmpty()) return "";
         String one = s.lines().findFirst().orElse("").strip();
-        if (TerminalWidth.of(one) <= 80) return one;
-        return TerminalWidth.substringByWidth(one, 79) + "…";
+        if (TextWidth.of(one) <= 80) return one;
+        return TextWidth.substringByWidth(one, 79) + "…";
     }
 
     /**

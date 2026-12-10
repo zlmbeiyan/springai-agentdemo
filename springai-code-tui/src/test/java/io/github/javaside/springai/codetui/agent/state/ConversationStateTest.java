@@ -215,21 +215,6 @@ class ConversationStateTest {
         assertEquals(List.of("part"), texts(state.drainPending()), "完成时残行定稿");
     }
 
-    /** 里程碑1 输入方法仍可用（回归保护）。 */
-    @Test
-    void inputMethodsPreserved() {
-        ConversationState state = new ConversationState();
-        state.typeString("ab");
-        state.typeChar('c');
-        assertEquals("abc", state.currentInput());
-        state.backspace();
-        assertEquals("ab", state.currentInput());
-        state.setNotice("hi");
-        assertEquals("hi", state.notice());
-        assertEquals("ab", state.takeInput());
-        assertEquals("", state.notice());
-    }
-
     @Test
     void compaction_started_setsFlagAndReason() {
         ConversationState s = new ConversationState();

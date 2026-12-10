@@ -4,93 +4,296 @@
 <meta charset="utf-8">
 <title>conversation</title>
 <style>
-  :root { color-scheme: dark; }
+  /* 与 app.css 同一套色板：白底 + 五档灰 + 品牌蓝。
+     color-scheme 决定滚动条等原生部件的明暗，必须跟着一起改。 */
+  :root {
+    color-scheme: light;
+    --fg: #1f2328;
+    --fg-soft: #57606a;
+    --fg-dim: #8b929e;
+    --line: #e8eaee;
+    --line-soft: #f0f1f3;
+    --bg-soft: #fafbfc;
+    --bg-chip: #f2f4f7;
+    --accent: #4d6bfe;
+    --link: #0969da;
+  }
+
+  html, body { height: 100%; }
   body {
     font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-    font-size: 14px; line-height: 1.7;
-    margin: 0; padding: 24px 0 12px 0;
-    background: #1e1e1e; color: #e0e0e0;
+    font-size: 14px; line-height: 1.75;
+    margin: 0; padding: 28px 0 40px 0;
+    background: #ffffff; color: var(--fg);
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
+  ::selection { background: #d8e6ff; }
+
+  /* 细滚动条：默认滚动条在浅色对话区里太抢眼 */
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: #d8dce2; border-radius: 5px; border: 2px solid #fff; }
+  ::-webkit-scrollbar-thumb:hover { background: #c2c8d0; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
   /* 对话列居中且限宽：整行铺满会让长段落难以阅读 */
-  #log { max-width: 780px; margin: 0 auto; padding: 0 24px; }
+  #log { max-width: 720px; margin: 0 auto; padding: 0 24px; }
 
-  .msg { margin: 14px 0; word-wrap: break-word; }
+  /* 空状态：给出可做的事，而不是一片白 */
+  #log:empty::before {
+    content: "问我任何关于这个仓库的问题：读代码、改实现、跑测试。\nCtrl+Enter 发送，Enter 换行。";
+    display: block; white-space: pre-wrap;
+    color: var(--fg-dim); font-size: 13px; line-height: 2;
+    padding: 18vh 0 0 0; text-align: center;
+  }
 
-  /* 用户消息：右对齐蓝色气泡，宽度随内容收缩 */
+  /* 消息之间 20px（不是上下各 16 叠加成 32） */
+  .msg { margin: 0 0 20px 0; word-wrap: break-word; position: relative; }
+
+  /* 用户消息：右对齐的浅灰胶囊。蓝色留给主操作按钮——长提示词涂成蓝色读起来很累 */
   .user {
-    background: #4d6bfe; color: #ffffff;
-    padding: 9px 14px; border-radius: 14px;
-    margin-left: auto; width: fit-content; max-width: 70%;
+    background: var(--bg-chip); color: var(--fg);
+    padding: 9px 13px; border-radius: 12px;
+    margin-left: auto; width: fit-content; max-width: 72%;
     white-space: pre-wrap;
   }
 
-  /* 助手消息：无气泡背景，直接排版（与截图一致） */
+  /* 助手消息：无气泡背景，直接排版 */
   .assistant { padding: 0; }
 
+  /* 消息级操作行已移除：每条消息挂一个「复制」在长对话里只剩噪音，
+     复制入口统一收到代码块标题条上（真正常被复制的是代码）。 */
+
+  /* 工具调用：一张卡 = 一次调用（标题行 + 入参）。不再用 details：
+     JavaFX WebView 里展开态不可靠，且「运行中 → 完成」要靠 JS 改卡片状态。 */
   .tool {
-    margin: 8px 0; padding: 2px 0 2px 10px;
-    border-left: 3px solid #555555;
+    margin: 10px 0; padding: 8px 12px;
+    background: var(--bg-soft); border-radius: 10px;
+    border-left: 3px solid var(--line);
   }
-  .tool.running { border-left-color: #dcdcaa; }
-  .tool.ok { border-left-color: #4ec9b0; }
-  .tool.fail { border-left-color: #f14c4c; }
-  .tool summary { cursor: pointer; color: #9cdcfe; user-select: none; }
-  .tool pre {
-    background: #1a1a1a; padding: 8px; margin: 6px 0;
-    overflow-x: auto; white-space: pre-wrap;
+  .tool.running { border-left-color: #d4a72c; }
+  .tool.ok { border-left-color: #1a7f37; }
+  .tool.fail { border-left-color: #cf222e; }
+  .tool-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+  .tool-name { color: var(--link); font-weight: 600; }
+  .tool-status { font-size: 11px; color: var(--fg-dim); }
+  .tool.running .tool-status { color: #9a6700; }
+  .tool.ok .tool-status { color: #1a7f37; }
+  .tool.fail .tool-status { color: #cf222e; }
+  .tool-args {
+    background: #ffffff; padding: 8px 10px; margin: 8px 0 0 0; border-radius: 8px;
+    border: 1px solid var(--line-soft);
+    overflow: auto; max-height: 320px;
+    white-space: pre-wrap; font-size: 12px; line-height: 1.6;
   }
+  /* 工具结果标记：正常情况下由 JS 并入上一张卡片后移除；
+     找不到对应卡片（清屏、重放错位）时作为独立一行显示，信息不丢。 */
+  .tool-result { font-size: 12px; color: var(--fg-dim); margin: 6px 0 6px 4px; }
+  .tool-result.ok { color: #1a7f37; }
+  .tool-result.fail { color: #cf222e; }
 
-  .error { color: #f48771; margin: 8px 0; white-space: pre-wrap; }
-  .info { color: #808080; font-style: italic; margin: 8px 0; font-size: 12px; }
-  .todo { color: #dcdcaa; margin: 8px 0; }
-  .subagent { color: #c586c0; margin: 8px 0 8px 16px; }
+  .error { color: #cf222e; margin: 10px 0; white-space: pre-wrap; }
+  .info { color: var(--fg-dim); margin: 10px 0; font-size: 12px; }
+  .todo { color: #9a6700; margin: 10px 0; }
+  .subagent { color: #8250df; margin: 8px 0 8px 16px; }
 
-  .diff { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; margin: 8px 0; }
-  .diff-add { background: #12351f; color: #b5e8a0; }
-  .diff-del { background: #3a1a1a; color: #f0a0a0; }
-  .diff-ctx { color: #999999; }
+  .diff {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+    margin: 10px 0; border-radius: 8px; overflow: hidden;
+    border: 1px solid var(--line-soft);
+  }
+  .diff > div { padding: 0 10px; }
+  .diff-add { background: #e6ffec; color: #1a7f37; }
+  .diff-del { background: #ffebe9; color: #cf222e; }
+  .diff-ctx { color: var(--fg-dim); }
 
-  .line { white-space: pre-wrap; }
+  /* 正文块：段落之间 10px、列表项之间 2px——间距要按语义给，
+     一行一个 margin 会让一段话散成一堆孤立短句（之前「间隔太大」就是这么来的）。 */
+  p { margin: 0 0 10px 0; }
+  .line { white-space: pre-wrap; margin: 0 0 10px 0; }
+  .msg > :first-child { margin-top: 0; }
+  .msg > :last-child { margin-bottom: 0; }
+  ul, ol { margin: 6px 0 12px 0; padding-left: 22px; }
+  li { margin: 2px 0; }
+  li > ul, li > ol { margin: 2px 0; }
+  /* loose list（列表项之间有空行）会被解析成 <li><p>…</p></li>；
+     不压掉 p 的段间距就变回「每条之间空一大截」 */
+  li > p { margin: 0 0 4px 0; }
+  li:last-child > p { margin-bottom: 0; }
+  blockquote > p { margin: 0 0 6px 0; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 16px 0; }
+
+  /* 代码块：自带标题条 + 复制按钮，长内容横向滚动而不是撑破列宽 */
+  .code-block {
+    margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    background: var(--bg-soft);
+  }
+  .code-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 10px; border-bottom: 1px solid var(--line);
+    background: #ffffff;
+  }
+  .code-lang { font-size: 11px; color: var(--fg-dim); letter-spacing: .3px; }
+  .code-copy {
+    font: inherit; font-size: 11px; line-height: 1;
+    color: var(--fg-soft); background: #ffffff;
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 3px 8px; cursor: pointer;
+  }
+  .code-copy:hover { background: var(--bg-soft); }
+  .code-copy.done { color: #1a7f37; border-color: #b7e3c3; background: #f0fff4; }
   pre.code {
-    background: #1a1a1a; padding: 12px; border-radius: 8px;
-    overflow-x: auto; border: 1px solid #2d2d2d;
+    margin: 0; padding: 12px 14px; background: var(--bg-soft);
+    overflow-x: auto; border: none;
+  }
+  pre.code code {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12.5px; line-height: 1.65; background: transparent; padding: 0;
   }
   code {
     font-family: Consolas, "Cascadia Mono", monospace;
-    background: #2d2d2d; padding: 1px 5px; border-radius: 4px; font-size: 13px;
+    background: var(--bg-chip); padding: 1px 5px; border-radius: 4px; font-size: 13px;
   }
-  pre.code code { background: transparent; padding: 0; }
 
-  table { border-collapse: collapse; margin: 10px 0; }
-  th, td { border: 1px solid #3d3d3d; padding: 5px 12px; }
-  th { background: #2a2a2a; }
+  table { border-collapse: collapse; margin: 12px 0; font-size: 13px; display: block; overflow-x: auto; }
+  th, td { border: 1px solid var(--line); padding: 6px 12px; }
+  th { background: var(--bg-soft); font-weight: 600; }
+  tr:nth-child(even) td { background: #fcfcfd; }
 
-  h1, h2, h3 { margin: 16px 0 8px; font-weight: 600; }
-  h1 { font-size: 19px; }
-  h2 { font-size: 17px; }
-  h3 { font-size: 15px; }
+  h1, h2, h3 { margin: 14px 0 6px; font-weight: 600; color: #101828; line-height: 1.45; }
+  h1 { font-size: 18px; }
+  h2 { font-size: 16px; }
+  h3 { font-size: 14px; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  blockquote {
+    margin: 10px 0; padding: 2px 12px; border-left: 3px solid var(--line);
+    color: var(--fg-soft);
+  }
 
-  /* 生成中：与助手消息同样的排版位置，避免结束时跳一下 */
+  /* 思考过程：默认收起的浅灰块。流式时自动展开，回合结束后标题改「已思考」并收起 */
+  #reasoning { max-width: 720px; margin: 0 auto; padding: 0 24px 4px 24px; }
+  #reasoning[hidden] { display: none; }
+  #reasoning summary {
+    cursor: pointer; color: var(--fg-dim); font-size: 12px;
+    user-select: none; padding: 4px 0; list-style: none;
+  }
+  #reasoning summary::-webkit-details-marker { display: none; }
+  #reasoning summary::before {
+    content: ""; display: inline-block; width: 6px; height: 6px;
+    border-radius: 3px; background: #d4a72c; margin-right: 6px; vertical-align: 1px;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  #reasoning.done summary::before { animation: none; background: #c2c8d0; }
+  .reasoning-body {
+    margin: 4px 0 6px 0; padding: 10px 12px;
+    background: var(--bg-soft); border: 1px solid var(--line-soft); border-radius: 10px;
+    color: var(--fg-soft); font-size: 12.5px; line-height: 1.7;
+    white-space: pre-wrap; word-wrap: break-word;
+    max-height: 300px; overflow-y: auto;
+  }
+
+  /* 生成中：末尾闪烁光标，明确「还在写」而不是卡住 */
   #streaming {
-    max-width: 780px; margin: 0 auto; padding: 0 24px 8px 24px;
-    white-space: pre-wrap; word-wrap: break-word; color: #e0e0e0;
+    max-width: 720px; margin: 0 auto; padding: 0 24px 8px 24px;
+    white-space: pre-wrap; word-wrap: break-word; color: var(--fg);
   }
   #streaming:empty { display: none; }
+  #streaming::after {
+    content: ""; display: inline-block; width: 7px; height: 15px;
+    background: var(--accent); vertical-align: -2px; margin-left: 2px;
+    animation: blink 1s steps(1, end) infinite;
+  }
+
+  /* 回到底部：只在用户主动上滚后出现，避免把正在读历史的人拽回底部 */
+  #to-bottom {
+    position: fixed; right: 26px; bottom: 24px;
+    width: 34px; height: 34px; border-radius: 17px;
+    display: none; align-items: center; justify-content: center;
+    background: #ffffff; color: var(--fg-soft);
+    border: 1px solid var(--line);
+    box-shadow: 0 6px 16px rgba(16, 24, 40, .12);
+    cursor: pointer; font-size: 14px; line-height: 1;
+  }
+  #to-bottom:hover { background: var(--bg-soft); }
+
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 </style>
 </head>
 <body>
 <div id="log"></div>
+<details id="reasoning" hidden>
+  <summary id="reasoning-head">思考中…</summary>
+  <div id="reasoning-body" class="reasoning-body"></div>
+</details>
 <div id="streaming"></div>
+<button id="to-bottom" title="回到最新">↓</button>
 <script>
   // 所有文本在 Java 侧已完成 HTML 转义（MarkdownHtmlRenderer），这里只负责插入。
   // 传入的 html 由 JsonStrings.quote 转成合法 JS 字面量，避免模型输出里的引号/换行造成语法错误。
+
+  var autoFollow = true;
+  // 当前正在被「重画」的助手块。Java 侧把连续 ASSISTANT 行拼成一段后整段重渲染，
+  // 这里只负责把上一块的 DOM 换掉。
+  var lastAssistant = null;
+
   function appendEvent(html) {
     var log = document.getElementById('log');
     var holder = document.createElement('div');
     holder.innerHTML = html;
-    log.appendChild(holder);
+    if (mergeToolResult(holder)) {
+      scrollToBottom();
+      return;                       // 已并入上一张卡片，不再单独占一块
+    }
+    enhance(holder);
+    // 不要留包装节点：合并工具结果时要靠 #log 的直接子元素定位上一张卡片，
+    // 中间多一层 wrapper 会让 lastElementChild 永远是那个 div。
+    while (holder.firstChild) {
+      log.appendChild(holder.firstChild);
+    }
+    lastAssistant = null;           // 中间插入了别的块：助手段已结束
     scrollToBottom();
+  }
+
+  // extend=true：替换上一块的 DOM（同一段回复的后续行）；false：追加新块。
+  function appendAssistant(html, extend) {
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    var node = holder.firstElementChild;
+    if (!node) {
+      return;
+    }
+    enhance(holder);
+    var log = document.getElementById('log');
+    if (extend && lastAssistant && lastAssistant.parentNode === log) {
+      log.replaceChild(node, lastAssistant);
+    } else {
+      log.appendChild(node);
+    }
+    lastAssistant = node;
+    scrollToBottom();
+  }
+
+  // 一次工具调用在事件流里是两条（开始 / 结束）。结束行不带工具名，单独成卡会让每次调用
+  // 在对话里出现两张卡、其中一张标题是「tool」——这里把它并进上一张卡的状态行。
+  function mergeToolResult(holder) {
+    var marker = holder.firstElementChild;
+    if (!marker || !marker.classList.contains('tool-result')) {
+      return false;
+    }
+    var card = document.getElementById('log').lastElementChild;
+    if (!card || !card.classList.contains('tool')) {
+      return false;
+    }
+    var ok = marker.classList.contains('ok');
+    card.classList.remove('running');
+    card.classList.add(ok ? 'ok' : 'fail');
+    var status = card.querySelector('.tool-status');
+    if (status) {
+      status.textContent = ok ? '完成' : '失败';
+    }
+    return true;
   }
 
   function updateStreaming(text) {
@@ -104,14 +307,165 @@
     document.getElementById('streaming').textContent = '';
   }
 
+  // 思考过程：传累计全文，覆盖写。首次出现时自动展开；用户手动收起后不再强行展开。
+  function updateReasoning(text) {
+    var box = document.getElementById('reasoning');
+    document.getElementById('reasoning-body').textContent = text;
+    box.classList.remove('done');
+    if (box.hidden) {
+      box.hidden = false;
+      box.open = true;
+    }
+    scrollToBottom();
+  }
+
+  function finishReasoning() {
+    var box = document.getElementById('reasoning');
+    if (box.hidden) {
+      return;
+    }
+    document.getElementById('reasoning-head').textContent = '已思考';
+    box.classList.add('done');
+    box.open = false;
+  }
+
   function clearAll() {
     document.getElementById('log').innerHTML = '';
+    lastAssistant = null;
     document.getElementById('streaming').textContent = '';
+    var box = document.getElementById('reasoning');
+    document.getElementById('reasoning-body').textContent = '';
+    document.getElementById('reasoning-head').textContent = '思考中…';
+    box.classList.remove('done');
+    box.open = false;
+    box.hidden = true;
+    autoFollow = true;
+    updateToBottom();
+  }
+
+  /* ---------- 交互增强 ---------- */
+
+  // 只补代码块复制：消息级的复制行会随消息数量线性增长，长对话里就是一片按钮噪音。
+  // 放在这里而不是 Java 渲染器里：MarkdownHtmlRenderer 是纯函数、有单测，
+  // 往里塞按钮会让「渲染结果」与「交互装饰」耦合。
+  function enhance(root) {
+    var blocks = root.querySelectorAll('pre.code');
+    for (var i = 0; i < blocks.length; i++) {
+      wrapCodeBlock(blocks[i]);
+    }
+  }
+
+  function wrapCodeBlock(pre) {
+    if (pre.parentNode && pre.parentNode.className === 'code-block') {
+      return;
+    }
+    var wrap = document.createElement('div');
+    wrap.className = 'code-block';
+    var head = document.createElement('div');
+    head.className = 'code-head';
+    var lang = document.createElement('span');
+    lang.className = 'code-lang';
+    lang.textContent = '代码';
+    var btn = document.createElement('button');
+    btn.className = 'code-copy';
+    btn.type = 'button';
+    btn.textContent = '复制';
+    btn.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      copyText(code ? code.textContent : pre.textContent, btn, '复制');
+    });
+    head.appendChild(lang);
+    head.appendChild(btn);
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(head);
+    wrap.appendChild(pre);
+  }
+
+  // 剪贴板：javaFX WebView 里 navigator.clipboard 不一定可用（非安全上下文），
+  // 失败就退回 textarea + execCommand，两条都不行才提示失败。
+  function copyText(text, btn, label) {
+    var ok = function (success) { flash(btn, label, success); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { ok(true); },
+          function () { ok(legacyCopy(text)); });
+      return;
+    }
+    ok(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    var success = false;
+    try {
+      success = document.execCommand('copy');
+    } catch (e) {
+      success = false;
+    }
+    document.body.removeChild(area);
+    return success;
+  }
+
+  function flash(btn, label, success) {
+    btn.textContent = success ? '已复制' : '复制失败';
+    btn.classList.toggle('done', success);
+    setTimeout(function () {
+      btn.textContent = label;
+      btn.classList.remove('done');
+    }, 1200);
+  }
+
+  /* ---------- 滚动跟随 ---------- */
+
+  function nearBottom() {
+    return (window.innerHeight + window.pageYOffset) >= (document.body.scrollHeight - 80);
+  }
+
+  document.addEventListener('scroll', function () {
+    autoFollow = nearBottom();
+    updateToBottom();
+  });
+
+  function updateToBottom() {
+    var btn = document.getElementById('to-bottom');
+    if (!btn) {
+      return;
+    }
+    var scrollable = document.body.scrollHeight > window.innerHeight + 120;
+    btn.style.display = (autoFollow || !scrollable) ? 'none' : 'flex';
   }
 
   function scrollToBottom() {
-    window.scrollTo(0, document.body.scrollHeight);
+    if (autoFollow) {
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+    updateToBottom();
   }
+
+  document.getElementById('to-bottom').addEventListener('click', function () {
+    autoFollow = true;
+    window.scrollTo(0, document.body.scrollHeight);
+    updateToBottom();
+  });
+
+  window.addEventListener('resize', updateToBottom);
+
+  // 链接一律不导航：这一页就是对话本身，点一下跳走等于把整个界面弄丢。
+  // （MarkdownRenderer 没开自动链接扩展，但 [text](url) 仍会生成 <a>。）
+  document.addEventListener('click', function (event) {
+    var node = event.target;
+    while (node && node.tagName !== 'A') {
+      node = node.parentNode;
+    }
+    if (node && node.tagName === 'A') {
+      event.preventDefault();
+      node.setAttribute('title', node.getAttribute('href') || '');
+    }
+  });
 </script>
 </body>
 </html>

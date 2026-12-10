@@ -19,6 +19,7 @@ import javafx.util.Duration;
 
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,12 +33,17 @@ public final class DesktopLauncher extends Application {
     /** 启动后 2 秒自动退出，供命令行冒烟（无交互环境下验证窗口能起来且不崩）。 */
     static final String SMOKE_FLAG = "--smoke";
 
+    /** 冒烟附加开关：启动 1.5 秒后切到一个新会话，验证「换会话重新装配」这条链路。 */
+    static final String SMOKE_SWITCH_FLAG = "--smoke-switch";
+
     private Stage stage;
     private Path settingsFile;
     /** 设置文件里的值（不含环境变量）：设置面板每次打开都基于它回填，而不是回填合并后的结果。 */
     private Map<String, String> savedSettings = Map.of();
     private ConversationState state;
     private DesktopController controller;
+    /** 设置面板与装配共用同一个输入区：引导条的显示/收起都由它负责。 */
+    private ComposerPane composer;
 
     @Override
     public void start(Stage stage) {
@@ -58,6 +64,7 @@ public final class DesktopLauncher extends Application {
                 state, new DesktopUiListener(), conversation, composer, statusBar, stage);
         this.state = state;
         this.controller = controller;
+        this.composer = composer;
         topBar.setOnSettings(this::openSettings);
 
         sidebar.setOnNewSession(() -> {
@@ -87,7 +94,16 @@ public final class DesktopLauncher extends Application {
             System.err.println("样式表缺失：/desktop/app.css（打包时 resources 未带上？）");
         }
 
-        stage.setTitle("springai-code-tui");
+        stage.setTitle("CodeTui");
+        // 窗口 / 任务栏 / Alt-Tab 图标。与 exe 文件图标是两个独立的东西：
+        // 后者来自 jpackage 的 --icon（src/package/app.ico），这里只负责运行中的窗口。
+        // 资源缺失不拦启动——图标问题不该让用户连界面都进不去。
+        URL icon = DesktopLauncher.class.getResource("/desktop/app.png");
+        if (icon != null) {
+            stage.getIcons().add(new javafx.scene.image.Image(icon.toExternalForm()));
+        } else {
+            System.err.println("图标缺失：/desktop/app.png");
+        }
         stage.setScene(scene);
         stage.setOnCloseRequest(event -> controller.shutdown());
         stage.show();
@@ -97,17 +113,31 @@ public final class DesktopLauncher extends Application {
         Path projectRoot = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         String sessionId = SessionIds.newId();
         sidebar.refresh(projectRoot, sessionId);
-        // 无 key 的提示只由装配失败那条出（DesktopController.assembleAsync）：
-        // 两处都提示会在对话区留下两行几乎一样的话，用户以为是两个问题。
+        // 无 key 的提示只由装配失败那条出（DesktopController.assembleAsync → 输入区上方的引导条）：
+        // 两处都提示会在界面里留下两行几乎一样的话，用户以为是两个问题。
         controller.assembleAsync(projectRoot, sessionId, env);
 
         if (isSmokeRun()) {
             seedSmokeContent(conversation);
+            if (getParameters().getRaw().contains(SMOKE_SWITCH_FLAG)) {
+                // 模拟「点会话列表换会话」：换会话会重新装配，必须沿用设置面板里配的 key。
+                // 只靠启动那次装配验不出这条链路——启动走的是 Launcher 显式传入的合并环境。
+                PauseTransition switchLater = new PauseTransition(Duration.seconds(1.5));
+                switchLater.setOnFinished(e -> controller.switchSession(SessionIds.newId()));
+                switchLater.play();
+            }
             PauseTransition pause = new PauseTransition(Duration.seconds(4));
             pause.setOnFinished(e -> {
-                // 冒烟断言：内容进了 DOM + 装配链路走通（不是「窗口能开」就算过）
+                // 冒烟断言：内容进了 DOM + 装配链路走通（不是「窗口能开」就算过）；
+                // 未配 key 提示是否显示也一并打出来，才能用一条命令分别验两种环境。
                 System.err.println("[smoke] 渲染块数=" + conversation.renderedBlocks()
-                        + " 已装配=" + controller.isAssembled());
+                        + " 已装配=" + controller.isAssembled()
+                        + " 未配key提示=" + composer.isKeyHintVisible()
+                        + " 交互按钮=" + conversation.actionButtons()
+                        + " 表格=" + conversation.renderedTables()
+                        + " 有内容代码块=" + conversation.filledCodeBlocks()
+                        + " 工具卡=" + conversation.toolCards()
+                        + " 孤立结果=" + conversation.orphanToolResults());
                 controller.shutdown();
                 Platform.exit();
             });
@@ -130,7 +160,7 @@ public final class DesktopLauncher extends Application {
             }
             Map<String, String> merged = DesktopSettings.effective(values);
             if (!DesktopSettings.hasAnyKey(merged)) {
-                state.pushInfo("仍未配置任何 API Key，请至少填写一家的 key。");
+                composer.showKeyHint("仍未配置任何 API Key：请至少填写一家的 key，保存后立即生效。");
                 return;
             }
             controller.reassemble(merged);
@@ -148,16 +178,34 @@ public final class DesktopLauncher extends Application {
      */
     private static void seedSmokeContent(ConversationView view) {
         view.append(new OutputLine("这是用户消息", OutputLine.Kind.USER));
-        view.append(new OutputLine(
-                "这是 **assistant** 回复，含 `行内代码`：\n\n"
-                        + "```java\nint a = 1;\n```\n\n"
-                        + "| 列1 | 列2 |\n|---|---|\n| 1 | 2 |",
-                OutputLine.Kind.ASSISTANT));
+        // 必须按**真实事件流的形状**灌：ConversationState 把一段回复按物理行拆成多条 ASSISTANT，
+        // 表格三行、围栏三行各自独立。写成「一条含换行的 ASSISTANT」会绕过本题——
+        // 逐行解析时表格退化、围栏变成空代码块的那个 bug 就藏在这条路径上。
+        view.appendAll(List.of(
+                new OutputLine("这是 **assistant** 回复，含 `行内代码`：", OutputLine.Kind.ASSISTANT),
+                new OutputLine("", OutputLine.Kind.ASSISTANT),
+                new OutputLine("- 列表第一项", OutputLine.Kind.ASSISTANT),
+                new OutputLine("- 列表第二项", OutputLine.Kind.ASSISTANT),
+                new OutputLine("", OutputLine.Kind.ASSISTANT),
+                new OutputLine("```java", OutputLine.Kind.ASSISTANT),
+                new OutputLine("int a = 1;", OutputLine.Kind.ASSISTANT),
+                new OutputLine("```", OutputLine.Kind.ASSISTANT),
+                new OutputLine("", OutputLine.Kind.ASSISTANT),
+                new OutputLine("| 列1 | 列2 |", OutputLine.Kind.ASSISTANT),
+                new OutputLine("|---|---|", OutputLine.Kind.ASSISTANT),
+                new OutputLine("| 1 | 2 |", OutputLine.Kind.ASSISTANT)));
         view.append(new OutputLine("+added line", OutputLine.Kind.DIFF));
         view.append(new OutputLine("-removed line", OutputLine.Kind.DIFF));
-        view.append(new OutputLine("ls -la", OutputLine.Kind.TOOL_OK, "Bash", "{}"));
-        view.append(new OutputLine("bash: not found", OutputLine.Kind.TOOL_FAIL, "Bash", "{}"));
+        // 一次工具调用在事件流里是两条：开始 + 结束。桌面视图必须合成一张卡，
+        // 所以这里按真实顺序灌，冒烟才有东西可断言（见 orphanToolResults）。
+        view.append(new OutputLine("⏺ Glob  {\"pattern\":\"**/*.md\"}", OutputLine.Kind.TOOL_START,
+                "Glob", null));
+        view.append(new OutputLine("  ⎿ Glob ✓", OutputLine.Kind.TOOL_OK));
         view.append(new OutputLine("系统提示一行", OutputLine.Kind.INFO));
+        // 思考块是独立 DOM 节点（不在 #log 里），一并冒烟覆盖：否则只有正文分支被测到，
+        // JS 里一个拼写错误要到真机流式时才暴露。
+        view.updateReasoning("（冒烟）先确认构建通过，再动手改。");
+        view.finishReasoning();
     }
 
     /**

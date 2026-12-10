@@ -1,51 +1,138 @@
 package io.github.javaside.springai.codetui.desktop.render;
 
 import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import org.commonmark.Extension;
+import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.node.IndentedCodeBlock;
+import org.commonmark.parser.Parser;
+import org.commonmark.renderer.html.HtmlRenderer;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
- * 把一条 {@link OutputLine} 转成 HTML 片段。
+ * 把一条 {@link OutputLine} 渲染成 HTML 片段（对话区 WebView 直接 append）。
  *
- * <p><b>转义先于一切</b>：模型输出与工具输出都不可信，任何进入 HTML 的文本先经
- * {@link #escape}，包括围栏代码块内部。顺序写反（先替换 Markdown 标记再转义）会把
- * {@code <script>} 留成真标签。
+ * <p><b>Markdown 交给 commonmark-java</b>（Atlassian 维护的 CommonMark 实现），不再自研解析器。
+ * 自研版能跑通「一行一句」的简单输出，但一到真实模型文本就露馅：软换行被当成硬换行、
+ * 列表项之间的空行把列表切成好几段（视觉上每条之间空一大截）、嵌套列表与引用块基本没处理。
+ * 这类边界用成熟的解析器实现，比逐个补丁可靠。
  *
- * <p>这是<b>极简 Markdown</b>：围栏代码块、表格、行内代码、粗体、标题。够覆盖模型常见输出，
- * 不做完整 CommonMark（引入完整解析器会把渲染逻辑变成另一个维护面）。
+ * <p><b>只用两个扩展</b>：GFM 表格与删除线。故意不加自动链接扩展——WebView 里点链接会把
+ * 对话页整个导航走，界面就没了。
+ *
+ * <p><b>安全</b>：{@code escapeHtml(true)}。模型输出里的原始 HTML 一律转义成文本，
+ * 否则一段 {@code <script>} 会在 WebView 里真的执行。代码块统一加 {@code class="code"}，
+ * 前端靠这个类挂标题条与复制按钮。
  */
 public final class MarkdownHtmlRenderer {
 
-    private MarkdownHtmlRenderer() {
-    }
+    private static final List<Extension> EXTENSIONS = List.of(
+            TablesExtension.create(),
+            StrikethroughExtension.create());
+
+    private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
+
+    private static final HtmlRenderer RENDERER = HtmlRenderer.builder()
+            .extensions(EXTENSIONS)
+            .escapeHtml(true)
+            // 只给 <pre> 打 class：同一节点的 <code> 也会被回调，两份 class 是噪音
+            .attributeProviderFactory(context -> (node, tagName, attributes) -> {
+                if ("pre".equals(tagName)
+                        && (node instanceof FencedCodeBlock || node instanceof IndentedCodeBlock)) {
+                    attributes.put("class", "code");
+                }
+            })
+            .build();
 
     public static String toHtml(OutputLine line) {
         if (line == null) {
             return "";
         }
-        String text = line.text() == null ? "" : line.text();
-        return switch (line.kind()) {
-            case USER -> "<div class=\"msg user\">" + inline(text) + "</div>";
-            case ASSISTANT -> "<div class=\"msg assistant\">" + markdown(text) + "</div>";
-            case TOOL_START -> toolCard(line, "running");
-            case TOOL_OK -> toolCard(line, "ok");
-            case TOOL_FAIL -> toolCard(line, "fail");
-            case TODO -> "<div class=\"todo\">" + inline(text) + "</div>";
-            case ERROR -> "<div class=\"error\">" + inline(text) + "</div>";
-            case INFO -> "<div class=\"info\">" + inline(text) + "</div>";
-            case DIFF -> diff(text);
+        return toHtml(line.text(), line.kind(), line.toolName());
+    }
+
+    /**
+     * 按类型渲染一段文本（无工具元数据）。
+     *
+     * <p>桌面端把连续 {@code ASSISTANT} 行拼成一整段再调用本方法：Markdown 的表格与围栏代码块
+     * 跨行，逐行渲染会散架（见 {@code AssistantBlocks}）。
+     */
+    public static String toHtml(String text, OutputLine.Kind kind) {
+        return toHtml(text, kind, null);
+    }
+
+    private static String toHtml(String text, OutputLine.Kind kind, String toolName) {
+        String body = text == null ? "" : text;
+        return switch (kind) {
+            // 用户消息按纯文本渲染（前端 white-space: pre-wrap）：用户输入的星号不该被当成强调
+            case USER -> "<div class=\"msg user\">" + escape(body) + "</div>";
+            case ASSISTANT -> "<div class=\"msg assistant\">" + markdown(body) + "</div>";
+            case TOOL_START -> toolCard(body, toolName);
+            case TOOL_OK -> toolResult(body, toolName, true);
+            case TOOL_FAIL -> toolResult(body, toolName, false);
+            case TODO -> "<div class=\"todo\">" + escape(body) + "</div>";
+            case ERROR -> "<div class=\"error\">" + escape(body) + "</div>";
+            case INFO -> "<div class=\"info\">" + escape(body) + "</div>";
+            case DIFF -> diff(body);
             case SUBAGENT_START, SUBAGENT_TOOL, SUBAGENT_END ->
-                    "<div class=\"subagent\">" + inline(text) + "</div>";
+                    "<div class=\"subagent\">" + escape(body) + "</div>";
         };
     }
 
-    /** 工具卡片：折叠区，标题行是工具名。 */
-    private static String toolCard(OutputLine line, String state) {
-        String name = escape(line.toolName() == null ? "tool" : line.toolName());
-        return "<details class=\"tool " + state + "\"><summary>" + name + "</summary><pre>"
-                + escape(line.text()) + "</pre></details>";
+    /**
+     * 工具卡片：标题行（工具名 + 状态）+ 入参。
+     *
+     * <p>入参先剥掉终端风格的前缀（{@code ⏺ Glob}）：标题行已经写了工具名，
+     * 正文再重复一遍只是噪音。
+     */
+    private static String toolCard(String text, String toolName) {
+        String name = toolName == null || toolName.isBlank() ? "工具" : toolName;
+        String args = stripStartPrefix(text, name);
+        StringBuilder html = new StringBuilder("<div class=\"tool running\">")
+                .append("<div class=\"tool-head\"><span class=\"tool-name\">").append(escape(name))
+                .append("</span><span class=\"tool-status\">运行中</span></div>");
+        if (!args.isBlank()) {
+            html.append("<pre class=\"tool-args\">").append(escape(args)).append("</pre>");
+        }
+        return html.append("</div>").toString();
+    }
+
+    /**
+     * 工具结果：<b>不是</b>一张独立卡片，而是等待前端并入上一张卡片的标记。
+     *
+     * <p>{@code TOOL_OK} / {@code TOOL_FAIL} 由 {@code onToolFinished} 单独产生，且不带 toolName；
+     * 旧实现把它当成第二张卡、标题回落成 {@code tool}，于是每次工具调用在对话里出现两张卡。
+     */
+    private static String toolResult(String text, String toolName, boolean ok) {
+        String name = toolName == null || toolName.isBlank() ? nameFromResult(text) : toolName;
+        return "<div class=\"tool-result " + (ok ? "ok" : "fail") + "\">"
+                + escape(name) + (ok ? " ✓" : " ✗") + "</div>";
+    }
+
+    /** 去掉 {@code ⏺ <工具名>} 前缀，只留入参。 */
+    private static String stripStartPrefix(String text, String name) {
+        String rest = text == null ? "" : text.strip();
+        if (rest.startsWith("⏺")) {
+            rest = rest.substring(1).strip();
+        }
+        if (rest.startsWith(name)) {
+            rest = rest.substring(name.length()).strip();
+        }
+        return rest;
+    }
+
+    /** 从 {@code ⎿ Glob ✓} 里取工具名（{@code TOOL_OK} 行不带 toolName 字段）。 */
+    private static String nameFromResult(String text) {
+        String rest = text == null ? "" : text.strip();
+        if (rest.startsWith("⎿")) {
+            rest = rest.substring(1).strip();
+        }
+        if (rest.endsWith("✓") || rest.endsWith("✗")) {
+            rest = rest.substring(0, rest.length() - 1).strip();
+        }
+        return rest.isEmpty() ? "工具" : rest;
     }
 
     /** diff 逐行着色：{@code +} 绿、{@code -} 红、其余上下文。 */
@@ -59,111 +146,11 @@ public final class MarkdownHtmlRenderer {
         return sb.append("</div>").toString();
     }
 
-    /**
-     * 极简块级解析：围栏代码块优先（其内部不再解析任何标记），表格按连续 {@code |} 行聚合，
-     * 其余按单行处理。
-     */
     private static String markdown(String text) {
-        List<String> lines = Arrays.asList(text.split("\n", -1));
-        StringBuilder sb = new StringBuilder();
-        List<String> tableRows = new ArrayList<>();
-        boolean inFence = false;
-
-        for (String raw : lines) {
-            String trimmed = raw.strip();
-            if (trimmed.startsWith("```")) {
-                flushTable(sb, tableRows);
-                if (inFence) {
-                    sb.append("</code></pre>");
-                    inFence = false;
-                } else {
-                    sb.append("<pre class=\"code\"><code>");
-                    inFence = true;
-                }
-                continue;
-            }
-            if (inFence) {
-                sb.append(escape(raw)).append('\n');
-                continue;
-            }
-            if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length() > 1) {
-                tableRows.add(trimmed);
-                continue;
-            }
-            flushTable(sb, tableRows);
-            sb.append(blockLine(raw));
-        }
-        flushTable(sb, tableRows);
-        if (inFence) {
-            sb.append("</code></pre>");        // 未闭合的围栏也要收尾，否则后续 HTML 全被吞进 <pre>
-        }
-        return sb.toString();
+        return RENDERER.render(PARSER.parse(text));
     }
 
-    private static String blockLine(String raw) {
-        String trimmed = raw.strip();
-        if (trimmed.isEmpty()) {
-            return "<br>";
-        }
-        if (trimmed.startsWith("### ")) {
-            return "<h3>" + inline(trimmed.substring(4)) + "</h3>";
-        }
-        if (trimmed.startsWith("## ")) {
-            return "<h2>" + inline(trimmed.substring(3)) + "</h2>";
-        }
-        if (trimmed.startsWith("# ")) {
-            return "<h1>" + inline(trimmed.substring(2)) + "</h1>";
-        }
-        return "<div class=\"line\">" + inline(raw) + "</div>";
-    }
-
-    private static void flushTable(StringBuilder sb, List<String> rows) {
-        if (rows.isEmpty()) {
-            return;
-        }
-        sb.append("<table>");
-        boolean headerDone = false;
-        for (String row : rows) {
-            if (isSeparatorRow(row)) {
-                continue;                      // |---|---| 只用于声明表头，不输出
-            }
-            String[] cells = row.substring(1, row.length() - 1).split("\\|", -1);
-            String tag = headerDone ? "td" : "th";
-            sb.append("<tr>");
-            for (String cell : cells) {
-                sb.append('<').append(tag).append('>')
-                        .append(inline(cell.strip()))
-                        .append("</").append(tag).append('>');
-            }
-            sb.append("</tr>");
-            headerDone = true;
-        }
-        sb.append("</table>");
-        rows.clear();
-    }
-
-    private static boolean isSeparatorRow(String row) {
-        String inner = row.substring(1, row.length() - 1);
-        if (inner.isBlank()) {
-            return false;
-        }
-        for (String cell : inner.split("\\|", -1)) {
-            if (!cell.strip().matches(":?-{3,}:?")) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** 行内标记：先转义，再替换 code / strong（顺序不可反）。 */
-    private static String inline(String text) {
-        String s = escape(text);
-        s = s.replaceAll("`([^`]+)`", "<code>$1</code>");
-        s = s.replaceAll("\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>");
-        return s;
-    }
-
-    /** HTML 转义。所有进入 HTML 的文本都必须经过这里。 */
+    /** HTML 转义。所有进入 HTML 的纯文本都必须经过这里。 */
     static String escape(String text) {
         if (text == null) {
             return "";
@@ -174,4 +161,6 @@ public final class MarkdownHtmlRenderer {
                 .replace("\"", "&quot;")
                 .replace("'", "&#39;");
     }
+
+    private MarkdownHtmlRenderer() { }
 }

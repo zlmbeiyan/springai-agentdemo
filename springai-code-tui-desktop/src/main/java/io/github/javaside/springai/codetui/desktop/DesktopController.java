@@ -9,7 +9,6 @@ import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
 import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
 import io.github.javaside.springai.codetui.ui.ConversationState;
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.stage.Window;
@@ -52,6 +51,16 @@ public final class DesktopController {
     private volatile Disposable currentTurn;
     private volatile Path root;
     private volatile String currentSessionId;
+    /**
+     * 最近一次装配用的合并环境（设置文件 + 进程环境）。
+     *
+     * <p>换会话、重连都必须沿用它：桌面端的 key 通常填在设置面板里、写进
+     * {@code ~/.codetui/desktop-settings.env}，进程环境里并没有。退回 {@code System.getenv()}
+     * 会让装配因「没有 key」返回 null——表现就是「点历史会话，历史不加载」。
+     */
+    private volatile Map<String, String> env = System.getenv();
+    /** 上一次推给对话区的思考过程，避免每帧重推同一段文本。 */
+    private String lastReasoning = "";
     /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
     private volatile boolean replayOnAttach = true;
     private Consumer<String> onSessionChanged = id -> { };
@@ -87,9 +96,13 @@ public final class DesktopController {
         timer.start();
     }
 
-    /** 装配 Agent（后台线程；失败与无 key 都只提示，不弹异常框）。 */
+    /**
+     * 装配 Agent（后台线程；失败与无 key 都只提示，不弹异常框）。
+     *
+     * <p>沿用最近一次合并环境，而不是 {@code System.getenv()}：见 {@link #env}。
+     */
     public void assembleAsync(Path root, String sessionId) {
-        assembleAsync(root, sessionId, System.getenv());
+        assembleAsync(root, sessionId, env);
     }
 
     /**
@@ -101,12 +114,16 @@ public final class DesktopController {
     public void assembleAsync(Path root, String sessionId, Map<String, String> env) {
         this.root = root;
         this.currentSessionId = sessionId;
+        this.env = env == null ? System.getenv() : env;
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
                         new String[0], root, state, state::pushInfo, true, sessionId, env);
                 if (result == null) {
-                    state.pushInfo("尚未配置任何模型 API Key。点右上角「⚙ 设置」填一家（如 DeepSeek）的 key 即可开始。");
+                    // 走输入区上方的引导条，不进对话流：写进对话流就是一条永久记录，用户配好 key、
+                    // 连上模型之后它还挂在那儿，每重连一次再多一条，自相矛盾。
+                    Platform.runLater(() -> composer.showKeyHint(
+                            "尚未配置任何模型 API Key：点右上角「⚙ 设置」填一家（如 DeepSeek）即可开始。"));
                     return;
                 }
                 Platform.runLater(() -> attach(result));
@@ -147,6 +164,7 @@ public final class DesktopController {
 
     void attach(CodeTuiApplication.Assembled result) {
         this.assembled = result;
+        composer.hideKeyHint();                        // 已连上模型，「去配 key」的引导就没有意义了
         if (replayOnAttach) {
             replayIfResumed(result);
         }
@@ -296,12 +314,16 @@ public final class DesktopController {
     private void tick() {
         int dirty = listener.takeDirty();
         if (dirty != 0) {
-            for (OutputLine line : bridge.drainOutput()) {
-                conversation.append(line);
-            }
+            conversation.appendAll(bridge.drainOutput());
             String streaming = state.streaming();
             if (!streaming.isEmpty()) {
                 conversation.updateStreaming(streaming);
+            }
+            // 思考过程单独一块：只有本回合真的收到 reasoning 才出现，不支持思考的模型不会多出空格
+            String reasoning = state.reasoning();
+            if (!reasoning.isEmpty() && !reasoning.equals(lastReasoning)) {
+                conversation.updateReasoning(reasoning);
+                lastReasoning = reasoning;
             }
             refreshStatus();
         } else if (++statusFrame >= 10) {
@@ -312,6 +334,10 @@ public final class DesktopController {
         boolean idle = state.isIdle();
         if (idle && !wasIdle) {
             conversation.finishStreaming();     // 回合结束：清掉「生成中」区
+            if (!lastReasoning.isEmpty()) {
+                conversation.finishReasoning();  // 思考块收成「已思考」，内容保留供回看
+                lastReasoning = "";
+            }
         }
         wasIdle = idle;
 

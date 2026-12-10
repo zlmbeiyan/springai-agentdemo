@@ -310,7 +310,7 @@ Files API 只优化重复传输的带宽和延迟，不改变消息链，也不�
 
 | 类 | 作用 |
 | --- | --- |
-| `ui.CodeTuiView.injectAttachments` | 把用户输入的图片路径追加成文本引用 |
+| `ui.ImageAttachmentInjector` | 把用户输入的图片路径追加成文本引用（`CodeTuiView.injectAttachments` 仅委托） |
 | `agent.media.MediaExternalizingCallback` | 把工具读取到的图片保存并替换成工具结果引用 |
 | `agent.media.VisionMaterializer` | 从引用读取图片；用户图改原 `UserMessage`，工具图追加新 `UserMessage` |
 | `agent.media.VisionMaterializingChatModel` | 在 Prompt 进入 provider 前触发图片兑现 |

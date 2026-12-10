@@ -1152,7 +1152,8 @@ Esc 取消只剩子 agent 收尾（state 已 IDLE 但 busy 仍 true）都不会�
 
 **入口 A：输入框裸路径**
 `ui.ImageAttachmentDetector`（每次击键扫一遍）→ `ui.DetectedImage` →
-`CodeTuiView.injectAttachments` 渲成引用块追加进待发文本 → 正常 submit → L3 兑现。
+`ui.ImageAttachmentInjector.inject` 渲成引用块追加进待发文本 → 正常 submit → L3 兑现
+（`CodeTuiView.injectAttachments` 保留为委托入口，仅为既有测试不中断）。
 
 - **刻意不引入 `@` 标记**（拖拽白送支持，终端只把路径当粘贴插进来）。代价是
   `把 docs/bug.png 复制到 tmp/` 必然误附；该代价由**附件行可见 + Ctrl+X 撤销**承担，

@@ -235,7 +235,8 @@ Media
 
 ### 4.2 为什么图片路径不会被替换
 
-提交时，`CodeTuiView.injectAttachments` 在原文末尾追加引用，而不是删除原路径：
+提交时，`ImageAttachmentInjector.inject` 在原文末尾追加引用，而不是删除原路径
+（`CodeTuiView.injectAttachments` 只是委托入口，实现在前者）：
 
 ```text
 用户原文中的 docs/bug.png
@@ -770,7 +771,7 @@ PNG 经 `Read` 后可能成为带行号 hexdump，看起来不像典型二进制
 | 类 | 作用 |
 | --- | --- |
 | `ui.ImageAttachmentDetector` | 从输入文本识别图片路径 |
-| `ui.CodeTuiView.injectAttachments` | 把用户图片追加成消息引用 |
+| `ui.ImageAttachmentInjector` | 把用户图片追加成消息引用（TUI 与桌面端共用；`CodeTuiView.injectAttachments` 仅委托） |
 | `media.MagicSniffer` | 按文件内容判断真实类型 |
 | `media.PathContainment` | 解符号链接后执行项目路径边界检查 |
 | `media.MediaArtifactStore` | 内容寻址、原子写和 artifact 去重 |

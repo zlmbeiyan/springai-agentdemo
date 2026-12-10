@@ -58,6 +58,11 @@ $repoRoot = Split-Path -Parent $scriptDir
 $moduleDir = Join-Path $repoRoot 'springai-code-tui-desktop'
 $coreDir = Join-Path $repoRoot 'springai-code-tui'
 
+# Maven 的 -pl 按**当前目录**解析 reactor：用 -File 从别处调用（IDE 的运行按钮、双击、
+# 或从 C:\Windows 里跑）时 cwd 不是仓库根，就报 "Could not find the selected project
+# in the reactor: springai-code-tui-desktop"。统一切到仓库根，脚本从任何目录调用都能跑。
+Set-Location $repoRoot
+
 if (-not (Test-Path (Join-Path $moduleDir 'pom.xml'))) {
     Fail "找不到桌面端模块：$moduleDir（本脚本须放在仓库的 scripts/ 下）"
 }

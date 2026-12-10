@@ -57,6 +57,10 @@ CORE_DIR="$REPO_ROOT/springai-code-tui"
 
 [[ -f "$MODULE_DIR/pom.xml" ]] || fail "找不到桌面端模块：$MODULE_DIR（本脚本须放在仓库的 scripts/ 下）"
 
+# Maven 的 -pl 按**当前目录**解析 reactor：从仓库外调用脚本时 cwd 不是仓库根，
+# 就会报 "Could not find the selected project in the reactor"。
+cd "$REPO_ROOT"
+
 if [[ -z "$VERSION" ]]; then
     VERSION="$(sed -n 's:.*<version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</version>.*:\1:p' \
         "$MODULE_DIR/pom.xml" | head -n 1)"

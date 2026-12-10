@@ -50,4 +50,29 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+              把依赖清单写进 MANIFEST 的 Class-Path，而不是打 fat jar：
+              ① JavaFX 的 native dll 在 javafx-graphics-*-win.jar 里，靠 ServiceLoader 与
+                 jar 内相对路径加载，shade 合并后路径与模块信息都会坏掉；
+              ② jpackage 生成的启动器只认 main-jar 一个入口，其余依赖靠这条 Class-Path
+                 从 app/ 同级目录解析，classpathPrefix 必须留空（jar 会被摊平到同一层）。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix></classpathPrefix>
+                            <mainClass>io.github.javaside.springai.codetui.desktop.DesktopMain</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

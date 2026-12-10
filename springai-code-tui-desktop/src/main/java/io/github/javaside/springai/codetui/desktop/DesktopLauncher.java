@@ -12,7 +12,6 @@ import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
@@ -20,7 +19,6 @@ import javafx.util.Duration;
 
 import java.net.URL;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -31,32 +29,24 @@ import java.util.Map;
  */
 public final class DesktopLauncher extends Application {
 
-    /**
-     * 与 {@code CodeTuiApplication.createProviderRegistry} 读取的环境变量一一对应。
-     * 新增 provider 时两处必须同步——这里漏一家，那家用户会在启动时被误判为「没配 key」。
-     */
-    private static final List<String> KEY_VARS = List.of(
-            "DEEPSEEK_API_KEY",
-            "ZHIPU_API_KEY",
-            "DASHSCOPE_API_KEY",
-            "ANTHROPIC_API_KEY",
-            "OPENAI_API_KEY",
-            "OPENCODE_GO_API_KEY");
-
     /** 启动后 2 秒自动退出，供命令行冒烟（无交互环境下验证窗口能起来且不崩）。 */
     static final String SMOKE_FLAG = "--smoke";
 
+    private Stage stage;
+    private Path settingsFile;
+    /** 设置文件里的值（不含环境变量）：设置面板每次打开都基于它回填，而不是回填合并后的结果。 */
+    private Map<String, String> savedSettings = Map.of();
+    private ConversationState state;
+    private DesktopController controller;
+
     @Override
     public void start(Stage stage) {
-        if (!hasAnyKey(System.getenv())) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("springai-code-tui");
-            alert.setHeaderText("未检测到任何可用大模型 key");
-            alert.setContentText("请至少配置一个：" + String.join(" / ", KEY_VARS) + "，再启动。");
-            alert.showAndWait();
-            Platform.exit();
-            return;
-        }
+        // 没配 key 也照常进主界面：双击 exe 的用户手上没有终端，弹一个「去配环境变量」的错误框
+        // 然后退出，等于把程序锁死。配置入口改成界面里的「设置」按钮。
+        this.stage = stage;
+        this.settingsFile = DesktopSettings.defaultFile();
+        this.savedSettings = DesktopSettings.load(settingsFile);
+        Map<String, String> env = DesktopSettings.effective(savedSettings);
 
         SessionSidebar sidebar = new SessionSidebar();
         TopBar topBar = new TopBar();
@@ -66,6 +56,9 @@ public final class DesktopLauncher extends Application {
         ConversationState state = new ConversationState();
         DesktopController controller = new DesktopController(
                 state, new DesktopUiListener(), conversation, composer, statusBar, stage);
+        this.state = state;
+        this.controller = controller;
+        topBar.setOnSettings(this::openSettings);
 
         sidebar.setOnNewSession(() -> {
             topBar.setTitle("新会话");
@@ -104,7 +97,9 @@ public final class DesktopLauncher extends Application {
         Path projectRoot = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         String sessionId = SessionIds.newId();
         sidebar.refresh(projectRoot, sessionId);
-        controller.assembleAsync(projectRoot, sessionId);
+        // 无 key 的提示只由装配失败那条出（DesktopController.assembleAsync）：
+        // 两处都提示会在对话区留下两行几乎一样的话，用户以为是两个问题。
+        controller.assembleAsync(projectRoot, sessionId, env);
 
         if (isSmokeRun()) {
             seedSmokeContent(conversation);
@@ -118,6 +113,28 @@ public final class DesktopLauncher extends Application {
             });
             pause.play();
         }
+    }
+
+    /**
+     * 打开「设置 · 模型」：保存后写盘，并立刻按新配置重连（不重启进程）。
+     *
+     * <p>写盘失败不阻断本次会话——用户刚填的值已在内存里，这一轮能用；只提示下次启动要重填。
+     * 反过来「写盘成功但没生效」才是真问题，所以这里先落盘、后重连，顺序不换。
+     */
+    private void openSettings() {
+        SettingsDialog dialog = new SettingsDialog(stage, savedSettings);
+        dialog.showAndWait().ifPresent(values -> {
+            savedSettings = values;
+            if (!DesktopSettings.save(settingsFile, values)) {
+                state.pushInfo("设置已生效，但写入 " + settingsFile + " 失败，下次启动需要重新填写。");
+            }
+            Map<String, String> merged = DesktopSettings.effective(values);
+            if (!DesktopSettings.hasAnyKey(merged)) {
+                state.pushInfo("仍未配置任何 API Key，请至少填写一家的 key。");
+                return;
+            }
+            controller.reassemble(merged);
+        });
     }
 
     private boolean isSmokeRun() {
@@ -146,17 +163,12 @@ public final class DesktopLauncher extends Application {
     /**
      * 任意一家 provider 配了非空白 key 即视为可启动。
      *
-     * <p>空白值按未配置处理：{@code KEY=   } 在 config.env 里很常见，
-     * 若判为「有 key」，用户会在第一次请求时才看到 401，而不是启动时看到明确提示。
+     * <p>判定逻辑只有 {@link DesktopSettings#hasAnyKey} 一份——这里留个同名入口是因为
+     * 「哪些变量算 provider」的清单必须与 {@code createProviderRegistry} 对齐，
+     * 两处各写一份迟早分家（漏一家 = 那家用户明明配了 key 却被提示「未配置」）。
      */
     static boolean hasAnyKey(Map<String, String> env) {
-        for (String name : KEY_VARS) {
-            String value = env.get(name);
-            if (value != null && !value.isBlank()) {
-                return true;
-            }
-        }
-        return false;
+        return DesktopSettings.hasAnyKey(env);
     }
 
     public static void main(String[] args) {

@@ -206,13 +206,30 @@ public class CodeTuiApplication {
      */
     public static Assembled assemble(String[] args, Path root, AgentListener listener,
                                       Consumer<String> notice, boolean tuiMode, String sessionId) {
+        return assemble(args, root, listener, notice, tuiMode, sessionId, System.getenv());
+    }
+
+    /**
+     * 同 {@link #assemble(String[], Path, AgentListener, Consumer, boolean, String)}，
+     * 但 provider 的 key / base-url / 模型清单从给定 {@code env} 读取而非进程环境变量。
+     *
+     * <p><b>为什么需要这个重载</b>：桌面端允许在设置面板里填 key（用户双击 exe 时手上没有终端，
+     * 没法 export 变量）。写进配置文件后必须能<b>立即生效</b>——让用户配完再重启一次进程，
+     * 是「配了没反应」的经典体验。调用方把 {@code System.getenv()} 与设置文件合并后传进来即可。
+     *
+     * <p>只影响 provider 这一层：联网搜索 key、并发数、钩子等仍读 {@code System.getenv()}，
+     * 那些是进阶开关，桌面端暂不暴露。
+     */
+    public static Assembled assemble(String[] args, Path root, AgentListener listener,
+                                      Consumer<String> notice, boolean tuiMode, String sessionId,
+                                      Map<String, String> env) {
         // 多家 provider：谁配了 key 谁 available。至少需一家可用（通常 DeepSeek）。
         // base-url 可选：配了 *_BASE_URL 就覆盖，否则用各家内置默认（便于走代理/私有网关）。
         // 模型清单可选：配了 *_MODELS（逗号分隔，首项为默认模型）就覆盖，否则用各家内置清单。
         TokenUsageAccumulator usageAccumulator = new TokenUsageAccumulator();   // 会话级 token 采集（主/子/摘要共享）
         ProviderRegistry registry;
         try {
-            registry = createProviderRegistry(root, System.getenv(), usageAccumulator);
+            registry = createProviderRegistry(root, env, usageAccumulator);
         } catch (IllegalStateException e) {
             // key 缺失：双模式统一「打印中文文案 + return null」，绝不 System.exit（退出决定权归调用方，
             // 见方法 javadoc）。通道按 tuiMode 分流——TUI 保持原 stdout 文案；headless 的 stdout 只有

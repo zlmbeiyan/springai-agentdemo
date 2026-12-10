@@ -20,6 +20,7 @@ import reactor.core.Disposable;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -51,6 +52,8 @@ public final class DesktopController {
     private volatile Disposable currentTurn;
     private volatile Path root;
     private volatile String currentSessionId;
+    /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
+    private volatile boolean replayOnAttach = true;
     private Consumer<String> onSessionChanged = id -> { };
     private boolean wasIdle = true;
     private boolean lastBusy;
@@ -86,14 +89,24 @@ public final class DesktopController {
 
     /** 装配 Agent（后台线程；失败与无 key 都只提示，不弹异常框）。 */
     public void assembleAsync(Path root, String sessionId) {
+        assembleAsync(root, sessionId, System.getenv());
+    }
+
+    /**
+     * 同 {@link #assembleAsync(Path, String)}，但 provider 的 key 从 {@code env} 取。
+     *
+     * <p>桌面端把「设置面板里填的值 + 进程环境变量」合并后传进来，所以用户在面板里保存完
+     * 就能直接重连，不必重启进程。
+     */
+    public void assembleAsync(Path root, String sessionId, Map<String, String> env) {
         this.root = root;
         this.currentSessionId = sessionId;
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
-                        new String[0], root, state, state::pushInfo, true, sessionId);
+                        new String[0], root, state, state::pushInfo, true, sessionId, env);
                 if (result == null) {
-                    state.pushInfo("未检测到任何可用大模型 key，请在环境变量中配置后重启。");
+                    state.pushInfo("尚未配置任何模型 API Key。点右上角「⚙ 设置」填一家（如 DeepSeek）的 key 即可开始。");
                     return;
                 }
                 Platform.runLater(() -> attach(result));
@@ -106,15 +119,55 @@ public final class DesktopController {
         worker.start();
     }
 
+    /**
+     * 按新设置重新装配（设置面板保存后调用）。
+     *
+     * <p>必须先关掉旧装配的 MCP 子进程与 goal 线程池：它们挂在旧 registry 上，
+     * 不关就每保存一次泄漏一批进程。
+     *
+     * <p>不重放会话历史——用户只是改了 key，对话区里已有的内容不该再刷一遍。
+     */
+    public void reassemble(Map<String, String> env) {
+        Path workspace = root;
+        String sessionId = currentSessionId;
+        if (workspace == null || sessionId == null) {
+            return;                                    // 还没完成首次装配，等首次装配走完即可
+        }
+        SessionSwitchGuard.cancelRunningTurn(state);
+        CodeTuiApplication.Assembled old = assembled;
+        this.assembled = null;
+        if (old != null) {
+            old.mcpRegistry().close();
+            old.goalRunner().close();
+        }
+        this.replayOnAttach = false;
+        state.pushInfo("正在按新设置重新连接模型…");
+        assembleAsync(workspace, sessionId, env);
+    }
+
     void attach(CodeTuiApplication.Assembled result) {
         this.assembled = result;
-        replayIfResumed(result);
-        state.pushInfo("已连接模型：" + result.registry().active().id()
-                + "/" + result.registry().activeModelId());
+        if (replayOnAttach) {
+            replayIfResumed(result);
+        }
+        // 显示中文家名而不是 provider id：`qwen/deepseek-v4.1-flash` 这种「通义千问配了
+        // deepseek 模型名」的组合，用 id 显示几乎看不出问题，中文名一眼就能发现填错了页签。
+        state.pushInfo("已连接模型：" + providerLabel(result.registry().active().id())
+                + " / " + result.registry().activeModelId());
         Path workspace = root;
         if (workspace != null) {
             composer.setModelPicker(new ModelPicker(result.registry(), workspace));
         }
+    }
+
+    /** provider id → 设置面板里显示的中文名；未知 id 原样返回。 */
+    private static String providerLabel(String providerId) {
+        for (DesktopSettings.Provider provider : DesktopSettings.PROVIDERS) {
+            if (provider.id().equals(providerId)) {
+                return provider.label();
+            }
+        }
+        return providerId;
     }
 
     /**
@@ -171,6 +224,7 @@ public final class DesktopController {
 
         Path workspace = root;
         if (workspace != null) {
+            this.replayOnAttach = true;              // 换会话要重放新会话的历史
             assembleAsync(workspace, sessionId);
         }
     }

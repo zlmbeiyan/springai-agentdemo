@@ -16,6 +16,7 @@ import javafx.scene.layout.Region;
 public final class TopBar extends HBox {
 
     private final Label title = new Label("新会话");
+    private final Button settings = new Button("⚙ 设置");
 
     public TopBar() {
         getStyleClass().add("topbar");
@@ -26,14 +27,28 @@ public final class TopBar extends HBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        settings.getStyleClass().add("ghost-button");
+
         Button collapse = new Button("◧");
         collapse.getStyleClass().add("ghost-button");
         collapse.setDisable(true);
 
-        getChildren().addAll(title, spacer, collapse);
+        getChildren().addAll(title, spacer, settings, collapse);
     }
 
     public void setTitle(String text) {
         title.setText(text == null || text.isBlank() ? "新会话" : text);
+    }
+
+    /**
+     * 「设置」按钮的行为。没绑定时按钮仍在——它是「没配 key 时唯一的出路」，
+     * 藏起来只会让用户面对一个提示却无处可点。
+     */
+    public void setOnSettings(Runnable onSettings) {
+        settings.setOnAction(event -> {
+            if (onSettings != null) {
+                onSettings.run();
+            }
+        });
     }
 }

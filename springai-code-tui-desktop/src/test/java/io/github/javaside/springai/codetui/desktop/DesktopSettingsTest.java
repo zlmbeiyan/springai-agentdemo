@@ -54,6 +54,20 @@ class DesktopSettingsTest {
     }
 
     @Test
+    @DisplayName("带 UTF-8 BOM 的文件也能读：否则第一个键名被污染成「\\uFEFFDEEPSEEK_API_KEY」")
+    void loadStripsUtf8Bom() throws Exception {
+        Path file = dir.resolve("bom.env");
+        // 用编辑器 / PowerShell 的 Set-Content 存的文件常带 BOM，这是最常见的「配了却说没配」来源
+        Files.writeString(file, "\uFEFFDEEPSEEK_API_KEY=sk-bom\nZHIPU_API_KEY=z-1\n", StandardCharsets.UTF_8);
+
+        Map<String, String> values = DesktopSettings.load(file);
+
+        assertEquals("sk-bom", values.get("DEEPSEEK_API_KEY"),
+                "BOM 粘在第一个键名上了，键名实际为：" + values.keySet());
+        assertEquals("z-1", values.get("ZHIPU_API_KEY"));
+    }
+
+    @Test
     @DisplayName("保存只写非空项，且能原样读回")
     void saveWritesOnlyNonBlankAndRoundTrips() throws Exception {
         Path file = dir.resolve("nested").resolve("desktop-settings.env");

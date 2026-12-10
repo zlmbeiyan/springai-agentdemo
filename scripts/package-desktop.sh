@@ -123,11 +123,19 @@ for stale in "$DIST_DIR/CodeTui" "$DIST_DIR/CodeTui.app"; do
     [[ -e "$stale" ]] && rm -rf "$stale"
 done
 
+# 图标：Linux 用 png；macOS 需要 .icns（本仓库未提供，跳过而不是传错格式让 jpackage 报错）
+ICON_ARGS=()
+case "$(uname -s)" in
+    Darwin) ;;
+    *) [[ -f "$MODULE_DIR/src/main/resources/desktop/app.png" ]] \
+        && ICON_ARGS=(--icon "$MODULE_DIR/src/main/resources/desktop/app.png") ;;
+esac
+
 "$JPACKAGE" --type app-image --name CodeTui --app-version "$VERSION" \
     --input "$INPUT_DIR" \
     --main-jar "springai-code-tui-desktop-$VERSION.jar" \
     --main-class io.github.javaside.springai.codetui.desktop.DesktopMain \
-    --dest "$DIST_DIR" --java-options "-Dfile.encoding=UTF-8"
+    --dest "$DIST_DIR" --java-options "-Dfile.encoding=UTF-8" "${ICON_ARGS[@]}"
 
 if [[ -d "$DIST_DIR/CodeTui.app" ]]; then
     TARGET="$DIST_DIR/CodeTui.app"

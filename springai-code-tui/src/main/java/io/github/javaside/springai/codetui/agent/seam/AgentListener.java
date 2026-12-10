@@ -12,6 +12,16 @@ public interface AgentListener {
     void onTurnStarted(long turnId);                 // submit 顶部同步调用
     void onUserMessage(long turnId, String text);
     void onAssistantToken(long turnId, String token);
+
+    /**
+     * 思考过程增量（模型的 reasoning / thinking 内容）。
+     *
+     * <p>只有支持并真的返回 reasoning 的模型才会回调；默认空实现——TUI 的内联区域装不下
+     * 「边思考边回答」两段并发流，桌面端把它渲染成可折叠的「思考过程」块。
+     *
+     * <p>迟到过滤与 {@link #onAssistantToken} 同口径：turnId 与当前回合不符时落地端直接丢弃。
+     */
+    default void onReasoningToken(long turnId, String token) { }
     void onToolStarted(long turnId, String toolName, String input);
     void onToolFinished(long turnId, String toolName, String output, boolean ok);
 

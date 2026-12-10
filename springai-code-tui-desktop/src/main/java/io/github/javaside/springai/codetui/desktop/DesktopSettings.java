@@ -88,7 +88,11 @@ public final class DesktopSettings {
             return values;
         }
         for (String raw : lines) {
-            String line = raw.trim();
+            // 首行可能带 UTF-8 BOM（编辑器、PowerShell 的 Set-Content 都会写 BOM）。不剥掉的话
+            // 第一个键名会变成 "\uFEFFDEEPSEEK_API_KEY"，整份配置静默失效——
+            // 实测：文件里明明有 key，程序仍提示「未检测到任何可用模型的 key」。
+            String noBom = raw.startsWith("\uFEFF") ? raw.substring(1) : raw;
+            String line = noBom.trim();
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;
             }

@@ -1,9 +1,9 @@
 package io.github.javaside.springai.codetui.desktop.view;
 
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -16,12 +16,12 @@ import javafx.scene.layout.VBox;
 import java.util.function.Consumer;
 
 /**
- * 输入区：圆角容器 + 多行输入 + 左侧附件/模型 + 右侧发送/停止。
+ * 输入区：浮起的圆角卡片 + 多行输入 + 底部工具行（附件 / 模型 / 发送）+ 一行免责小字。
  *
  * <p><b>Ctrl+Enter 发送、Enter 换行</b>：聊天客户端里 Enter 直接发送会让「写多段提示词」
  * 变成一次误发。
  *
- * <p><b>发送与停止是同一位置的两种状态</b>（截图里的圆形按钮）：闲时发送、忙时停止。
+ * <p><b>发送与停止是同一位置的两种状态</b>（圆形按钮）：闲时发送、忙时停止。
  * 忙时发送按钮不置灰——消息会进排队队列，置灰等于逼用户等回合结束。
  */
 public final class ComposerPane extends VBox {
@@ -30,7 +30,9 @@ public final class ComposerPane extends VBox {
     private final Button sendButton = new Button("↑");
     private final Button stopButton = new Button("■");
     private final HBox actions = new HBox();
-    private final HBox leftControls = new HBox(6);
+    private final HBox modelSlot = new HBox();
+    /** 「还没配 key」提示条：独立于对话区，连上模型后立即收起。 */
+    private final Label keyHint = new Label();
 
     private Consumer<String> onSend;
     private Runnable onStop;
@@ -38,7 +40,7 @@ public final class ComposerPane extends VBox {
 
     public ComposerPane() {
         getStyleClass().add("composer-wrap");
-        setPadding(new Insets(10, 18, 16, 18));
+        setSpacing(2);
 
         input.getStyleClass().add("composer-input");
         input.setPromptText("描述你想要构建的内容，/ 调用指令，@ 文件或对话");
@@ -68,8 +70,7 @@ public final class ComposerPane extends VBox {
         attach.setDisable(true);                       // 图片/附件在 Task 8 接入
         attach.setTooltip(new Tooltip("附件（待接入）"));
 
-        leftControls.setAlignment(Pos.CENTER_LEFT);
-        leftControls.getChildren().add(attach);
+        modelSlot.setAlignment(Pos.CENTER_RIGHT);
 
         actions.setAlignment(Pos.CENTER_RIGHT);
         actions.getChildren().add(sendButton);
@@ -77,15 +78,26 @@ public final class ComposerPane extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox controls = new HBox(8, leftControls, spacer, actions);
+        HBox controls = new HBox(8, attach, spacer, modelSlot, actions);
         controls.setAlignment(Pos.CENTER_LEFT);
-        controls.setPadding(new Insets(6, 0, 0, 0));
 
-        VBox box = new VBox(4, input, controls);
+        VBox box = new VBox(6, input, controls);
         box.getStyleClass().add("composer-box");
         VBox.setVgrow(input, Priority.ALWAYS);
 
-        getChildren().add(box);
+        Label hint = new Label("内容由 AI 生成，请核实重要信息");
+        hint.getStyleClass().add("composer-hint");
+        hint.setMaxWidth(Double.MAX_VALUE);
+        hint.setAlignment(Pos.CENTER);
+
+        // 提示条默认不占位：没配 key 时由控制器调 showKeyHint 显示，
+        // 连上模型后 hideKeyHint 收起（配好之后不应该再看到这句话）。
+        keyHint.getStyleClass().add("key-hint");
+        keyHint.setWrapText(true);
+        keyHint.setMaxWidth(Double.MAX_VALUE);
+        hideKeyHint();
+
+        getChildren().addAll(keyHint, box, hint);
     }
 
     public void setOnSend(Consumer<String> onSend) {
@@ -96,13 +108,35 @@ public final class ComposerPane extends VBox {
         this.onStop = onStop;
     }
 
-    /** 把模型下拉插到附件按钮右侧（装配完成后由控制器调用）。 */
+    /** 显示「还没配 key」提示条（重复调用只换文案，不会叠出多条）。 */
+    public void showKeyHint(String text) {
+        keyHint.setText(text == null ? "" : text);
+        keyHint.setManaged(true);
+        keyHint.setVisible(true);
+    }
+
+    /**
+     * 收起提示条。
+     *
+     * <p>必须同时把 {@code managed} 置 false：只设 {@code visible=false} 时该节点仍参与布局，
+     * 收起后会在输入卡片上方留出一条空白。
+     */
+    public void hideKeyHint() {
+        keyHint.setManaged(false);
+        keyHint.setVisible(false);
+    }
+
+    /** 提示条当前是否可见（冒烟与单测用，正常交互不读）。 */
+    public boolean isKeyHintVisible() {
+        return keyHint.isVisible();
+    }
+
+    /** 把模型下拉插到发送按钮左侧（装配完成后由控制器调用）。 */
     public void setModelPicker(Node picker) {
         if (picker == null) {
             return;
         }
-        leftControls.getChildren().removeIf(node -> node.getStyleClass().contains("model-picker"));
-        leftControls.getChildren().add(picker);
+        modelSlot.getChildren().setAll(picker);
     }
 
     /** 回合状态变化时切换「发送 / 停止」。 */

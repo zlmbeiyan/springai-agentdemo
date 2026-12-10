@@ -174,11 +174,17 @@ if (Test-Path $appDir) {
     }
 }
 
+# 图标：Windows 只认 .ico（src/package/app.ico 是多尺寸 DIB）。文件缺失时退回 jpackage
+# 生成的默认图标，不让缺资源把整条打包流程拦死。
+$icon = Join-Path $moduleDir 'src\package\app.ico'
+$iconArgs = @()
+if (Test-Path $icon) { $iconArgs = @('--icon', $icon) }
+
 & $jpackage --type app-image --name CodeTui --app-version $Version `
     --input $inputDir `
     --main-jar "springai-code-tui-desktop-$Version.jar" `
     --main-class io.github.javaside.springai.codetui.desktop.DesktopMain `
-    --dest $distDir --java-options "-Dfile.encoding=UTF-8"
+    --dest $distDir --java-options "-Dfile.encoding=UTF-8" @iconArgs
 if ($LASTEXITCODE -ne 0) { Fail "jpackage 失败（exit $LASTEXITCODE）" }
 
 # ── 结果 ────────────────────────────────────────────────────────────────

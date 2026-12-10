@@ -193,6 +193,13 @@ public final class ConversationState implements AgentListener, UiChangeSource {
 
     private final Deque<Queued> queued = new ArrayDeque<>();       // 忙时排队的用户消息（回合结束后自动出队提交）
     private final StringBuilder streaming = new StringBuilder();
+    /**
+     * 思考过程增量（模型 reasoning）。与 {@link #streaming} 同生命周期，新回合清空。
+     *
+     * <p>只有桌面端读它（渲染成可折叠的思考块）：TUI 的内联区域装不下「边思考边回答」两段并发流，
+     * 保持不读即零行为变化。
+     */
+    private final StringBuilder reasoning = new StringBuilder();
     private final List<String> todo = new ArrayList<>();          // 主 agent（控制器）的 todo/计划（todo 面板，不进 scrollback）
     private final List<Subtask> subtasks = new ArrayList<>();     // 本回合派出的子 agent 状态（任务面板，不进 scrollback）
     private boolean preserveTodoOnNextTurn = false;                // /continue 用的一次性标记，见 preserveTodoOnNextTurn()
@@ -682,6 +689,9 @@ public final class ConversationState implements AgentListener, UiChangeSource {
     /** live 区显示：在建助手行的当前残行（未换行段）。 */
     public synchronized String streaming() { return streaming.toString(); }
 
+    /** 本回合已累积的思考过程；模型不支持 reasoning 或尚未开始时为空串。 */
+    public synchronized String reasoning() { return reasoning.toString(); }
+
     /**
      * Esc 取消当前回合：唤醒全部待处理模态、定稿在建行、acceptingTurnId=-1、状态回 IDLE。
      *
@@ -738,6 +748,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
             status = Status.THINKING;
             clearRetryState();
             streaming.setLength(0);
+            reasoning.setLength(0);           // 思考过程是回合级的，新回合不继承上一轮的
             // 新回合清空上一份计划：面板内容变空（用完即走）。这只是清内容、不改 live 高度，
             // 不触发 InlineDisplay 收缩(deleteLines)的漂移，因此不会复现「面板消失」。
             // /continue 续的是同一份计划：preserveTodoOnNextTurn() 标记过的这一次跳过清空，一次性消费。
@@ -837,6 +848,17 @@ public final class ConversationState implements AgentListener, UiChangeSource {
                     }
                 }
             }
+            change = changed(UiDirty.OUTPUT | UiDirty.VIEW);
+        }
+        publish(change);
+    }
+
+    @Override
+    public void onReasoningToken(long turnId, String token) {
+        Change change = null;
+        synchronized (this) {
+            if (turnId != acceptingTurnId) return;
+            reasoning.append(token);
             change = changed(UiDirty.OUTPUT | UiDirty.VIEW);
         }
         publish(change);

@@ -15,6 +15,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -31,9 +34,9 @@ import java.util.function.Consumer;
 public final class SessionSidebar extends VBox {
 
     private static final Logger log = LoggerFactory.getLogger(SessionSidebar.class);
-    private static final int TITLE_LIMIT = 24;
+    private static final int TITLE_LIMIT = 20;
 
-    private final VBox sessionList = new VBox(2);
+    private final VBox sessionList = new VBox(1);
     private final List<SessionCatalog.SessionSummary> sessions = new ArrayList<>();
 
     private Consumer<String> onSelect = id -> { };
@@ -44,21 +47,22 @@ public final class SessionSidebar extends VBox {
 
     public SessionSidebar() {
         getStyleClass().add("sidebar");
-        setSpacing(6);
+        setSpacing(2);
 
-        Label brand = new Label("springai");
+        Label brand = new Label("Spring AI");
         brand.getStyleClass().add("brand");
         Label badge = new Label("CODE TUI");
         badge.getStyleClass().add("brand-badge");
         HBox brandRow = new HBox(6, brand, badge);
         brandRow.setAlignment(Pos.CENTER_LEFT);
+        brandRow.setPadding(new Insets(0, 0, 10, 8));
 
         Button newSession = new Button("＋  新会话");
         newSession.getStyleClass().add("new-session");
         newSession.setMaxWidth(Double.MAX_VALUE);
         newSession.setOnAction(event -> onNewSession.run());
 
-        Label section = new Label("工作区");
+        Label section = new Label("最近");
         section.getStyleClass().add("section-title");
 
         ScrollPane scroll = new ScrollPane(sessionList);
@@ -73,7 +77,7 @@ public final class SessionSidebar extends VBox {
         user.getStyleClass().add("user-chip");
         HBox userRow = new HBox(8, avatar, user);
         userRow.setAlignment(Pos.CENTER_LEFT);
-        userRow.setPadding(new Insets(8, 0, 0, 2));
+        userRow.setPadding(new Insets(8, 0, 0, 6));
 
         getChildren().addAll(brandRow, newSession, section, scroll, userRow);
     }
@@ -159,32 +163,79 @@ public final class SessionSidebar extends VBox {
         return "新会话";
     }
 
+    /**
+     * 会话时间的相对表述（列表右侧那列）。
+     *
+     * <p>超过 30 天退回「M月d日」：几十天前的会话，用户对「37天前」没有体感，反而想不起是哪一次。
+     * {@code nowMillis} 显式传入而不是内部取 {@code System.currentTimeMillis()}，是为了能单测。
+     */
+    static String relativeTime(long nowMillis, long thenMillis) {
+        long minutes = Math.max(0L, nowMillis - thenMillis) / 60_000L;
+        if (minutes < 1) {
+            return "刚刚";
+        }
+        if (minutes < 60) {
+            return minutes + "分钟前";
+        }
+        long hours = minutes / 60L;
+        if (hours < 24) {
+            return hours + "小时前";
+        }
+        long days = hours / 24L;
+        if (days == 1) {
+            return "昨天";
+        }
+        if (days < 30) {
+            return days + "天前";
+        }
+        LocalDate date = Instant.ofEpochMilli(thenMillis).atZone(ZoneId.systemDefault()).toLocalDate();
+        return date.getMonthValue() + "月" + date.getDayOfMonth() + "日";
+    }
+
+    /**
+     * 重建列表。
+     *
+     * <p>行是 {@link HBox}（标题 + 右侧时间）而不是 {@link Button}：Button 装不进
+     * 「左边标题自适应、右边时间贴边」这种布局，文字一长按钮宽度就跟着变，右侧时间会左右跳。
+     */
     private void rebuild() {
         sessionList.getChildren().clear();
         if (sessions.isEmpty()) {
             Label empty = new Label("还没有会话，发一条消息即创建");
             empty.getStyleClass().add("hint-label");
             empty.setWrapText(true);
+            empty.setPadding(new Insets(2, 8, 0, 8));
             sessionList.getChildren().add(empty);
             return;
         }
+        long now = System.currentTimeMillis();
         for (SessionCatalog.SessionSummary summary : sessions) {
             String raw = summary.digest() == null || summary.digest().isBlank()
                     ? summary.id()
                     : summary.digest();
-            Button item = new Button(truncate(raw));
-            item.getStyleClass().add("session-item");
+
+            Label title = new Label(truncate(raw));
+            title.getStyleClass().add("session-title");
+            title.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(title, Priority.ALWAYS);
+
+            Label time = new Label(relativeTime(now, summary.mtimeMillis()));
+            time.getStyleClass().add("session-time");
+
+            HBox row = new HBox(8, title, time);
+            row.getStyleClass().add("session-item");
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setMaxWidth(Double.MAX_VALUE);
             if (summary.id().equals(selectedId)) {
-                item.getStyleClass().add("selected");
+                row.getStyleClass().add("selected");
             }
-            item.setMaxWidth(Double.MAX_VALUE);
-            item.setTooltip(new Tooltip(summary.id() + "\n" + raw));
-            item.setOnAction(event -> {
+            Tooltip.install(row, new Tooltip(summary.id() + "\n" + raw));
+            row.setOnMouseClicked(event -> {
                 selectedId = summary.id();
                 rebuild();
                 onSelect.accept(summary.id());
             });
-            sessionList.getChildren().add(item);
+            sessionList.getChildren().add(row);
         }
     }
 

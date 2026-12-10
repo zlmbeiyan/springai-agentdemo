@@ -1,88 +1,107 @@
 /*
- * 桌面端主题：参考 DeepSeek Harness 的四段式布局（侧栏 / 顶栏 / 对话流 / 输入区）。
- * 只写 JavaFX 支持的属性；不支持 box-shadow、gap 等，间距一律用 -fx-padding / -fx-spacing。
+ * 桌面端主题：浅色、留白、线性图标的中性风格（参考主流 AI 客户端的工作台布局）。
+ * 只写 JavaFX 支持的属性；不支持 box-shadow / gap / letter-spacing，
+ * 阴影用 -fx-effect，间距一律用 -fx-padding / -fx-spacing。
+ *
+ * 配色只用五档灰 + 一个品牌蓝，避免逐控件挑色导致明暗不一：
+ *   底 #ffffff / 侧栏 #fbfbfc / 分隔 #ececf0 / 正文 #101828 / 次要 #667085 / 极淡 #98a2b3
+ *   品牌蓝 #4d6bfe 只用于「主操作」（发送、用户气泡、选中态）
  */
 
 .root {
     -fx-font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
     -fx-font-size: 13px;
-    -fx-background-color: #1e1e1e;
+    -fx-background-color: #ffffff;
 }
 
 /* ---------- 左侧栏 ---------- */
 
 .sidebar {
-    -fx-background-color: #171717;
-    -fx-padding: 12 10 10 10;
-    -fx-pref-width: 248;
-    -fx-min-width: 248;
-    -fx-max-width: 248;
-    -fx-border-color: transparent #242424 transparent transparent;
+    -fx-background-color: #fbfbfc;
+    -fx-padding: 14 10 10 10;
+    -fx-pref-width: 232;
+    -fx-min-width: 232;
+    -fx-max-width: 232;
+    -fx-border-color: transparent #ececf0 transparent transparent;
 }
 
 .brand {
-    -fx-text-fill: #f0f0f0;
-    -fx-font-size: 15px;
+    -fx-text-fill: #101828;
+    -fx-font-size: 14px;
     -fx-font-weight: bold;
 }
 
 .brand-badge {
-    -fx-text-fill: #7a7a7a;
+    -fx-text-fill: #98a2b3;
     -fx-font-size: 9px;
-    -fx-border-color: #3a3a3a;
-    -fx-border-radius: 3;
+    -fx-border-color: #e4e7ec;
+    -fx-border-radius: 4;
     -fx-padding: 1 4 1 4;
 }
 
+/* 新建会话与导航行同款：透明底 + hover 淡灰，不用描边按钮（侧栏里描边会和分隔线打架） */
 .new-session {
-    -fx-background-color: #2b2b2b;
-    -fx-text-fill: #e8e8e8;
-    -fx-background-radius: 9;
-    -fx-padding: 9 12 9 12;
+    -fx-background-color: transparent;
+    -fx-text-fill: #344054;
+    -fx-background-radius: 8;
+    -fx-padding: 8 8 8 8;
     -fx-cursor: hand;
     -fx-alignment: center-left;
+    -fx-font-size: 13px;
 }
 
 .new-session:hover {
-    -fx-background-color: #343434;
+    -fx-background-color: #f0f1f4;
 }
 
 .nav-item {
     -fx-background-color: transparent;
-    -fx-text-fill: #b4b4b4;
-    -fx-padding: 7 10 7 10;
-    -fx-background-radius: 7;
+    -fx-text-fill: #344054;
+    -fx-padding: 8 8 8 8;
+    -fx-background-radius: 8;
     -fx-cursor: hand;
     -fx-alignment: center-left;
 }
 
 .nav-item:hover {
-    -fx-background-color: #232323;
+    -fx-background-color: #f0f1f4;
 }
 
 .section-title {
-    -fx-text-fill: #6e6e6e;
+    -fx-text-fill: #98a2b3;
     -fx-font-size: 11px;
-    -fx-padding: 10 0 4 6;
+    -fx-padding: 12 0 2 8;
 }
 
+/* 会话行：标题左、时间右。hover 与选中都要能看出「当前在哪一条」 */
 .session-item {
     -fx-background-color: transparent;
-    -fx-text-fill: #c6c6c6;
-    -fx-padding: 7 10 7 10;
-    -fx-background-radius: 7;
+    -fx-padding: 7 8 7 8;
+    -fx-background-radius: 8;
     -fx-cursor: hand;
     -fx-alignment: center-left;
-    -fx-max-width: Infinity;
 }
 
 .session-item:hover {
-    -fx-background-color: #232323;
+    -fx-background-color: #f0f1f4;
 }
 
 .session-item.selected {
-    -fx-background-color: #2b2b2b;
-    -fx-text-fill: #ffffff;
+    -fx-background-color: #eef1ff;
+}
+
+.session-title {
+    -fx-text-fill: #344054;
+    -fx-font-size: 13px;
+}
+
+.session-item.selected .session-title {
+    -fx-text-fill: #1f3fa8;
+}
+
+.session-time {
+    -fx-text-fill: #b0b6c0;
+    -fx-font-size: 11px;
 }
 
 .session-scroll {
@@ -96,80 +115,97 @@
 }
 
 .user-chip {
-    -fx-text-fill: #b4b4b4;
-    -fx-padding: 4 0 0 0;
+    -fx-text-fill: #475467;
+    -fx-padding: 2 0 0 0;
 }
 
 .avatar {
-    -fx-background-color: #3a3a3a;
+    -fx-background-color: #eceef2;
     -fx-background-radius: 14;
-    -fx-min-width: 28;
-    -fx-min-height: 28;
-    -fx-max-width: 28;
-    -fx-max-height: 28;
+    -fx-min-width: 26;
+    -fx-min-height: 26;
+    -fx-max-width: 26;
+    -fx-max-height: 26;
     -fx-alignment: center;
-    -fx-text-fill: #d8d8d8;
+    -fx-text-fill: #475467;
     -fx-font-size: 11px;
 }
 
 /* ---------- 顶栏 ---------- */
 
 .topbar {
-    -fx-background-color: #1e1e1e;
-    -fx-padding: 12 18 12 18;
-    -fx-border-color: transparent transparent #282828 transparent;
+    -fx-background-color: #ffffff;
+    -fx-padding: 14 20 14 20;
+    -fx-border-color: transparent transparent #f0f1f3 transparent;
 }
 
 .topbar-title {
-    -fx-text-fill: #e6e6e6;
+    -fx-text-fill: #101828;
     -fx-font-size: 14px;
+    -fx-font-weight: bold;
 }
 
 .ghost-button {
     -fx-background-color: transparent;
-    -fx-text-fill: #8a8a8a;
+    -fx-text-fill: #667085;
     -fx-cursor: hand;
-    -fx-padding: 4 8 4 8;
+    -fx-padding: 5 9 5 9;
+    -fx-background-radius: 8;
+    -fx-font-size: 12px;
 }
 
 .ghost-button:hover {
-    -fx-background-color: #2a2a2a;
-    -fx-background-radius: 6;
+    -fx-background-color: #f0f1f4;
 }
 
 /* ---------- 状态行 ---------- */
 
 .statusbar {
-    -fx-background-color: #1e1e1e;
-    -fx-padding: 2 20 0 20;
+    -fx-background-color: #ffffff;
+    -fx-padding: 0 22 0 22;
 }
 
 .status-text {
-    -fx-text-fill: #6e6e6e;
+    -fx-text-fill: #98a2b3;
     -fx-font-size: 11px;
 }
 
 /* ---------- 输入区 ---------- */
 
 .composer-wrap {
-    -fx-padding: 4 18 16 18;
-    -fx-background-color: #1e1e1e;
+    -fx-padding: 4 20 12 20;
+    -fx-background-color: #ffffff;
 }
 
+/* 「还没配 key」引导条：只在未配置时出现，连上模型后收起。
+   放在输入框上方而不是对话区：写进对话流会变成一条永久记录，配好之后还挂在那里自相矛盾。 */
+.key-hint {
+    -fx-background-color: #f0f4ff;
+    -fx-text-fill: #1f3fa8;
+    -fx-background-radius: 10;
+    -fx-border-color: #d8e2ff;
+    -fx-border-radius: 10;
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 12px;
+}
+
+/* 浮起的卡片：白底 + 极淡描边 + 柔和投影，与参考图里的输入框一致 */
 .composer-box {
-    -fx-background-color: #262626;
-    -fx-background-radius: 16;
-    -fx-padding: 10 12 10 12;
-    -fx-border-color: #333333;
-    -fx-border-radius: 16;
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 18;
+    -fx-padding: 12 14 10 14;
+    -fx-border-color: #e8eaee;
+    -fx-border-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.08), 14, 0, 0, 3);
 }
 
 .composer-input {
     -fx-background-color: transparent;
     -fx-control-inner-background: transparent;
-    -fx-text-fill: #e8e8e8;
-    -fx-prompt-text-fill: #6e6e6e;
-    -fx-highlight-fill: #3d5afe;
+    -fx-text-fill: #101828;
+    -fx-prompt-text-fill: #98a2b3;
+    -fx-highlight-fill: #4d6bfe;
+    -fx-highlight-text-fill: #ffffff;
     -fx-font-size: 13px;
 }
 
@@ -182,85 +218,97 @@
     -fx-background-color: transparent;
 }
 
+/* 输入框下方一行小字：说明内容由模型生成，避免用户把输出当权威信息 */
+.composer-hint {
+    -fx-text-fill: #b0b6c0;
+    -fx-font-size: 11px;
+    -fx-padding: 6 0 0 0;
+}
+
 .round-button {
-    -fx-background-color: #333333;
-    -fx-text-fill: #d6d6d6;
-    -fx-background-radius: 16;
-    -fx-min-width: 32;
-    -fx-min-height: 32;
-    -fx-max-width: 32;
-    -fx-max-height: 32;
-    -fx-cursor: hand;
-    -fx-padding: 0;
-}
-
-.round-button:hover {
-    -fx-background-color: #3f3f3f;
-}
-
-.send-button {
-    -fx-background-color: #4d6bfe;
-    -fx-text-fill: #ffffff;
-    -fx-background-radius: 16;
-    -fx-min-width: 32;
-    -fx-min-height: 32;
-    -fx-max-width: 32;
-    -fx-max-height: 32;
-    -fx-cursor: hand;
-    -fx-padding: 0;
-    -fx-font-size: 14px;
-}
-
-.send-button:hover {
-    -fx-background-color: #5f7bff;
-}
-
-.send-button:disabled {
-    -fx-background-color: #2f3550;
-    -fx-text-fill: #7d87b0;
-}
-
-.stop-button {
-    -fx-background-color: #b3453f;
-    -fx-text-fill: #ffffff;
-    -fx-background-radius: 16;
-    -fx-min-width: 32;
-    -fx-min-height: 32;
-    -fx-max-width: 32;
-    -fx-max-height: 32;
+    -fx-background-color: transparent;
+    -fx-text-fill: #667085;
+    -fx-background-radius: 15;
+    -fx-border-color: #e4e7ec;
+    -fx-border-radius: 15;
+    -fx-min-width: 30;
+    -fx-min-height: 30;
+    -fx-max-width: 30;
+    -fx-max-height: 30;
     -fx-cursor: hand;
     -fx-padding: 0;
     -fx-font-size: 13px;
 }
 
-.stop-button:hover {
-    -fx-background-color: #c8524c;
+.round-button:hover {
+    -fx-background-color: #f5f6f8;
 }
 
+.send-button {
+    -fx-background-color: #4d6bfe;
+    -fx-text-fill: #ffffff;
+    -fx-background-radius: 15;
+    -fx-min-width: 30;
+    -fx-min-height: 30;
+    -fx-max-width: 30;
+    -fx-max-height: 30;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-font-size: 13px;
+}
+
+.send-button:hover {
+    -fx-background-color: #3f5ef0;
+}
+
+.send-button:disabled {
+    -fx-background-color: #eceef2;
+    -fx-text-fill: #b0b6c0;
+}
+
+.stop-button {
+    -fx-background-color: #d64545;
+    -fx-text-fill: #ffffff;
+    -fx-background-radius: 15;
+    -fx-min-width: 30;
+    -fx-min-height: 30;
+    -fx-max-width: 30;
+    -fx-max-height: 30;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-font-size: 11px;
+}
+
+.stop-button:hover {
+    -fx-background-color: #bf3a3a;
+}
+
+/* 模型下拉：底部右侧的弱化文本控件，不抢发送按钮的注意力 */
 .model-picker {
     -fx-background-color: transparent;
-    -fx-text-fill: #a8a8a8;
+    -fx-text-fill: #475467;
     -fx-border-color: transparent;
     -fx-cursor: hand;
     -fx-font-size: 12px;
+    -fx-padding: 0 2 0 2;
 }
 
 .model-picker > .list-cell {
     -fx-background-color: transparent;
-    -fx-text-fill: #a8a8a8;
-    -fx-padding: 0 4 0 4;
+    -fx-text-fill: #475467;
+    -fx-padding: 0 2 0 4;
 }
 
 .model-picker > .arrow-button {
     -fx-background-color: transparent;
-    -fx-padding: 0 0 0 4;
+    -fx-padding: 0 0 0 2;
 }
 
 .model-picker > .arrow-button > .arrow {
-    -fx-background-color: #8a8a8a;
+    -fx-background-color: #98a2b3;
 }
 
 .hint-label {
-    -fx-text-fill: #6e6e6e;
+    -fx-text-fill: #98a2b3;
     -fx-font-size: 11px;
 }

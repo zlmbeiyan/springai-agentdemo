@@ -125,6 +125,28 @@ class ConversationStateTest {
         assertTrue(drained.stream().noneMatch(l -> l.contains("late")), "旧回合迟到 token 丢弃");
     }
 
+    /** 2c. 思考过程：本回合累积，新回合清空，旧回合迟到增量丢弃。 */
+    @Test
+    void reasoning_accumulatesInTurnAndResetsOnNextTurn() {
+        ConversationState state = new ConversationState();
+        state.onTurnStarted(1L);
+        state.onReasoningToken(1L, "先看目录");
+        state.onReasoningToken(1L, "，再看构建");
+        assertEquals("先看目录，再看构建", state.reasoning(), "思考增量应按到达顺序累积");
+
+        state.onTurnStarted(2L);
+        assertEquals("", state.reasoning(), "新回合必须清空，否则界面会残留上一问的思考");
+    }
+
+    @Test
+    void reasoning_fromStaleTurnIsDropped() {
+        ConversationState state = new ConversationState();
+        state.onTurnStarted(1L);
+        state.onTurnStarted(2L);
+        state.onReasoningToken(1L, "迟到");
+        assertEquals("", state.reasoning(), "旧回合的思考内容不能写进新回合");
+    }
+
     /** 3. 状态机：ToolStarted→RUNNING_TOOL；ToolFinished→THINKING；TurnComplete→IDLE。 */
     @Test
     void statusMachine_tools_andComplete() {

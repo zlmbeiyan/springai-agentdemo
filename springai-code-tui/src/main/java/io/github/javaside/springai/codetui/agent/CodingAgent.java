@@ -8,6 +8,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -1612,6 +1613,18 @@ public final class CodingAgent implements SubmitHandler {
         String delta = output.getText();   // AbstractMessage#getText()（javap 已核实）
         if (delta != null && !delta.isEmpty()) {
             listener.onAssistantToken(turnId, delta);
+        }
+        // 思考过程单独上报：spring-ai 把 DeepSeek 的 reasoning_content 映射成 ReasoningPart
+        // （javap 核实：AssistantMessage.getReasoning() → List<ReasoningPart>，ReasoningPart.text()）。
+        // 不单独拆出来的话，思考内容只能混在正文里，用户分不清哪段是「想」哪段是「答」。
+        java.util.List<ReasoningPart> reasoning = output.getReasoning();
+        if (reasoning != null) {
+            for (ReasoningPart part : reasoning) {
+                String thought = part == null ? null : part.text();
+                if (thought != null && !thought.isEmpty()) {
+                    listener.onReasoningToken(turnId, thought);
+                }
+            }
         }
     }
 

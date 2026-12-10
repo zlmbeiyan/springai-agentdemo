@@ -20,6 +20,9 @@
           本模块与仓库其余部分一样锁 release 17，故版本不能往上抬。
         -->
         <javafx.version>21.0.5</javafx.version>
+        <!-- Markdown 渲染用 commonmark-java（Atlassian 维护、仍在发版），不再自己写解析器：
+             自研版本处理不好软换行、loose list（列表项之间空行）与嵌套结构，对话区排版因此反复出问题。 -->
+        <commonmark.version>0.24.0</commonmark.version>
     </properties>
 
     <dependencies>
@@ -42,6 +45,24 @@
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-web</artifactId>
             <version>${javafx.version}</version>
+        </dependency>
+
+        <!-- GFM 扩展：表格与删除线是模型输出里最常见的两种；自动链接故意不加——
+             WebView 里点链接会直接把对话页导航走。 -->
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark</artifactId>
+            <version>${commonmark.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark-ext-gfm-tables</artifactId>
+            <version>${commonmark.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark-ext-gfm-strikethrough</artifactId>
+            <version>${commonmark.version}</version>
         </dependency>
 
         <dependency>

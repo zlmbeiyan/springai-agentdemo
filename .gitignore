@@ -17,3 +17,4 @@ logs/
 /model-config.yaml
 # code-tui 启动脚本的本地配置（含明文 key，被 bin/code-tui[.cmd] 加载）；模板是 src/package/bin/config.env.example
 springai-code-tui/src/package/bin/config.env
+.workbuddy

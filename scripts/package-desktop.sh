@@ -28,7 +28,8 @@ usage() {
 
   -v, --version <版本>   应用版本号，默认读 springai-code-tui-desktop/pom.xml
       --mvn <路径>       mvn 可执行文件，默认用 PATH 上的 mvn
-      --jdk <目录>       JDK 安装目录（含 bin/jpackage），默认用 JAVA_HOME
+      --jdk <目录>       JDK 安装目录（含 bin/jpackage），默认用 JAVA_HOME，
+                         未设置时退回 PATH 上的 jpackage（macOS 常见 /usr/bin/jpackage）
       --skip-build       跳过 Maven 构建，直接用现有 target 产物打包
       --force            发现 CodeTui 在运行时自动结束它（默认报错退出）
   -h, --help             显示本帮助
@@ -73,7 +74,7 @@ if [[ -z "$JDK" ]]; then
     fi
 fi
 [[ -n "$JDK" && -x "$JDK/bin/jpackage" ]] || \
-    fail "找不到 jpackage。它随 JDK 17+ 提供（JRE 里没有），请用 --jdk 指定 JDK 目录"
+    fail "找不到 jpackage。它随 JDK 17+ 提供（JRE 里没有）：export JAVA_HOME=<JDK 目录>，或用 --jdk 指定"
 
 JPACKAGE="$JDK/bin/jpackage"
 
@@ -151,4 +152,4 @@ fi
 
 printf '\n完成：%s\n' "$TARGET"
 printf '体积：%s\n' "$(du -sh "$TARGET" | cut -f1)"
-printf '\n提示：jpackage 只支持在目标平台上打包，Windows 需在 Windows 上执行（见 package-desktop.ps1）。\n'
+printf '\n提示：jpackage 只支持在目标平台上打包，Windows 需在 Windows 上执行（见 scripts/pack-desktop.ps1）。\n'

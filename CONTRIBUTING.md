@@ -39,21 +39,22 @@ mvn -pl springai-code-tui -am package -Pdist      # 产出 target/*-dist.tar.gz 
 ### 打桌面端可执行程序（jpackage）
 
 `springai-code-tui-desktop` 是 JavaFX 桌面前端，用 JDK 自带的 `jpackage` 打成**自包含镜像**
-（内含 JRE，目标机不用装 Java）。`jpackage` 随 JDK 17+ 一起提供，不在 `PATH` 里时用
-`$JAVA_HOME/bin/jpackage`。它**不支持交叉打包**：Windows 上产出 `.exe`，
+（内含 JRE，目标机不用装 Java）。`jpackage` 随完整 JDK 17+ 提供（JRE 里没有），脚本按
+`JAVA_HOME` 定位它。它**不支持交叉打包**：Windows 上产出 `.exe`，
 macOS / Linux 要在各自平台上跑同样的步骤。
 
 仓库已带一键脚本，正常情况下不需要手敲下面的步骤：
 
 ```bash
-powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1   # Windows
-./scripts/package-desktop.sh                                          # macOS / Linux
+powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1   # Windows
+./scripts/package-desktop.sh                                        # macOS / Linux
 ```
 
-Windows 上 mvn / JDK 没进 `PATH` 时用包装脚本 `scripts\pack-desktop.cmd`（内部是
-`pack-desktop.ps1`）：自动探测两者路径、默认结束占用 jar 的实例，`-SkipBuild` 只重跑 jpackage。
+两个平台各一个脚本，入口约定相同：`mvn` 走 `PATH`，JDK 优先 `JAVA_HOME`（`jpackage` 只在完整
+JDK 里，`.sh` 在未设 `JAVA_HOME` 时会退回 `PATH` 上的 `jpackage`）。缺哪个脚本直接报错并给出
+`setx` / `export` 命令，不做目录扫描。
 
-脚本参数（`-Jdk` / `--jdk` 用于 `JAVA_HOME` 没配的机器）、产物结构和已知限制见
+脚本参数（`-Mvn` / `-Jdk` 只是临时覆盖，日常靠 PATH 与 `JAVA_HOME`）、产物结构和已知限制见
 [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。下面是它等价的手工步骤。
 
 ```bash
@@ -95,13 +96,15 @@ code-tui 改动，运行时报 `NoSuchMethodError`（实测：桌面端调用新
 的 `Class-Path`，由 jpackage 启动器从 `app/` 同级目录解析。附带好处是这个 jar 也能直接
 `java -jar` 运行。
 
-③ **重复打包前先关掉正在运行的 `CodeTui.exe`**。jpackage 发现目标目录已存在会直接失败；
+③ **重复打包前要先关掉正在运行的 `CodeTui.exe`**。jpackage 发现目标目录已存在会直接失败；
 而 Windows 上文件被占用时，连删除/改名该目录都会失败（实测报
-`annotations-13.0.jar 正由另一进程使用`）。先关窗口，再打包。
+`annotations-13.0.jar 正由另一进程使用`）。脚本默认在这种情况下报错退出，加 `-Force`
+（sh 是 `--force`）由它自动结束进程；改名留下的 `CodeTui.old.*` 可用 `-Clean` 清理。
 
-默认产出的 `runtime/` 是全量 JRE（约 126 MB），整个目录约 320 MB。想减体积可以给 jpackage
-加 `--add-modules` 做 jlink 精简，但 Spring AI 用了大量反射，精简后必须逐个 provider 实测，
-不要凭「看起来只用到 java.base」就砍。
+默认产出的 `runtime/` 是全量 JRE（约 126 MB），整个目录约 320 MB（其中两家厂商 SDK 的生成代码
+就占 35%）。想减体积：`runtime\lib\ct.sym` 是编译期签名表、运行时无用，可安全删除（约 8.5 MB）；
+给 jpackage 加 `--add-modules` 做 jlink 精简收益更大，但 Spring AI 用了大量反射，
+精简后必须逐个 provider 实测，不要凭「看起来只用到 java.base」就砍。
 
 `--type app-image` 产出的是绿色版。要 `.msi` 安装包需先装 [WiX Toolset](https://wixtoolset.org/)
 3.x 并把 `--type` 换成 `msi`；macOS 对应 `dmg` / `pkg`，Linux 对应 `deb` / `rpm`。

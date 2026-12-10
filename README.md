@@ -228,8 +228,8 @@ java -jar /path/to/springai-agentdemo/springai-code-tui/target/springai-code-tui
 从源码运行要手工拼 JavaFX 的 classpath，建议直接打成双击即用的可执行程序：
 
 ```bash
-# Windows
-powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1
+# Windows（需 mvn 在 PATH、JAVA_HOME 指向 JDK 17+）
+powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 
 # macOS / Linux
 ./scripts/package-desktop.sh

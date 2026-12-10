@@ -15,6 +15,18 @@
 | 模型配置 | `bin/config.env` 或环境变量 | 界面「⚙ 设置」，落 `~/.codetui/desktop-settings.env` |
 | 装配 | `CodeTuiApplication.assemble(...)` | 同一个方法，只是把合并后的 env 显式传进去 |
 
+## 对话区怎么渲染
+
+| 内容 | 行为 | 为什么这么做 |
+| --- | --- | --- |
+| 助手文本 | 连续的 `ASSISTANT` 行按原换行拼成**一段**再交给 commonmark，表格 / 围栏代码块 / 列表才成立 | `ConversationState` 是行模型（一 OutputLine = 一物理行），逐行解析时表格会退化成带竖线的段落、围栏行变成空代码块 |
+| 工具调用 | 一次调用**一张卡**：标题行是工具名，正文是入参；结束事件并入同一张卡（运行中 → 完成 / 失败） | 事件流里开始与结束是两条，各渲染一张卡会让每次调用占两行、其中一行标题回落成 `tool` |
+| 思考过程 | 模型返回 reasoning 时出现可折叠块，流式期间自动展开，回合结束收起为「已思考」 | 思考与正文混在一起时用户分不清哪段是「想」 |
+| 代码块 | 自带标题条与「复制」按钮，长内容横向滚动 | 真正常被复制的是代码，按消息挂复制按钮只会在长对话里堆噪音 |
+| 链接 | 点击不导航，只在 title 里显示地址 | 对话页本身就是一个 WebView，点一下跳走等于把界面弄丢 |
+
+安全底线：模型输出里的原始 HTML 一律转义（`escapeHtml`），不执行。
+
 ## 环境要求
 
 - JDK 17+（`maven.compiler.release=17`）
@@ -32,20 +44,21 @@ mvn -pl springai-code-tui-desktop dependency:build-classpath -Dmdep.outputFile=t
 
 ```bash
 # macOS / Linux
-java -cp "springai-code-tui/target/classes:springai-code-tui-desktop/target/classes:$(cat springai-code-tui-desktop/target/cp.txt)" \
+java -cp "springai-code-tui-desktop/target/classes:springai-code-tui/target/classes:springai-model-config/target/classes:springai-tamboui-inline-patch/target/classes:$(cat springai-code-tui-desktop/target/cp.txt)" \
      io.github.javaside.springai.codetui.desktop.DesktopMain
 ```
 
 ```powershell
 # Windows PowerShell
-$cp = "F:\path\to\springai-code-tui-desktop\target\classes;F:\path\to\springai-code-tui\target\classes;" +
+$cp = "springai-code-tui-desktop\target\classes;springai-code-tui\target\classes;" +
+      "springai-model-config\target\classes;springai-tamboui-inline-patch\target\classes;" +
       (Get-Content springai-code-tui-desktop\target\cp.txt -Raw).Trim()
 java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 ```
 
-**两个 `target\classes` 必须放在 `cp.txt` 前面**：`cp.txt` 里解析到的是本地仓库里的
-`springai-code-tui-<version>.jar`，不含你刚改的代码；不覆盖就会出现「改了没生效」或
-`NoSuchMethodError`。
+**三个兄弟模块（`code-tui` / `model-config` / `tamboui-inline-patch`）的 `target\classes` 必须排在
+`cp.txt` 前面**：`cp.txt` 里这几项解析到的是本地仓库里的旧 jar（`-am` 只保证构建顺序，并不安装到
+本地仓库），不含你刚改的代码；不覆盖就会出现「改了没生效」或 `NoSuchMethodError`。
 
 日常开发更省事的做法是直接打包成可执行程序（见下节），一次打包、双击运行。
 
@@ -80,19 +93,13 @@ java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 ### Windows
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1
-```
-
-本机的 mvn / JDK 没进 `PATH` 时用这层包装脚本：它按 `PATH → JAVA_HOME → 常见安装目录` 自动探测，
-默认带 `-Force`（先结束占用 jar 的实例），并打印最终使用的 mvn / JDK 路径。
-
-```powershell
-.\scripts\pack-desktop.ps1                    # 完整构建 + 打包
+.\scripts\pack-desktop.ps1                     # 完整构建 + 打包
 .\scripts\pack-desktop.ps1 -SkipBuild          # 只重跑 jpackage（只改了资源 / CSS / JS）
 .\scripts\pack-desktop.ps1 -SkipBuild -Clean   # 顺带清掉 target\dist\CodeTui.old.* 残留
 ```
 
-cmd 里用同参数调用 `scripts\pack-desktop.cmd`，也可以直接双击它。
+前置条件：`mvn` 在 `PATH` 上，`JAVA_HOME` 指向 JDK 17+（`jpackage` 只在完整 JDK 里）。
+缺哪个脚本直接报错并打印对应的 `setx` 命令——不做路径猜测，所以换机器时该配的环境变量必须配好。
 
 ### macOS / Linux
 
@@ -100,15 +107,18 @@ cmd 里用同参数调用 `scripts\pack-desktop.cmd`，也可以直接双击它�
 ./scripts/package-desktop.sh
 ```
 
-两个脚本参数一致：
+两个脚本入口约定相同（`mvn` 走 PATH、JDK 优先 `JAVA_HOME`），只是按平台分开。
+
+参数（`-Clean` 只有 Windows 脚本有，其余两个平台一致）：
 
 | 参数（ps1 / sh） | 说明 |
 | --- | --- |
 | `-Version` / `-v` | 应用版本号，默认从 `pom.xml` 读 |
-| `-Mvn` / `--mvn` | mvn 可执行文件，默认从 PATH 找 |
-| `-Jdk` / `--jdk` | JDK 目录（含 `bin/jpackage`），默认用 `JAVA_HOME` |
+| `-Mvn` / `--mvn` | 临时覆盖 mvn 路径，默认用 PATH 上那个 |
+| `-Jdk` / `--jdk` | 临时覆盖 JDK 目录，默认用 `JAVA_HOME` |
 | `-SkipBuild` / `--skip-build` | 跳过 Maven 构建，直接用现有 `target` 产物 |
 | `-Force` / `--force` | 发现程序在运行时自动结束它（默认报错退出） |
+| `-Clean` | 打包前清掉 `target\dist\CodeTui.old.*` 残留（仅 ps1） |
 
 `jpackage` 只随完整 JDK 提供（JRE 没有），且**不支持交叉打包**：Windows 上产出 `.exe`，
 macOS 产出 `.app`，Linux 产出可执行目录，各自在对应系统上跑。
@@ -135,8 +145,12 @@ springai-code-tui-desktop/target/dist/CodeTui/
 
 **分发时整个目录一起拷走**——exe 只是启动器。整个目录约 320 MB。
 
+体积构成（实测）：`openai-java-core` 71.5 MB + `anthropic-java-core` 41.6 MB 两家厂商 SDK 的
+生成代码就占了 35%，`javafx-web`（WebView）31.3 MB，其余是我们的代码与框架，只有十几 MB。
+
 想减体积可以给 jpackage 加 `--add-modules` 做 jlink 精简，但 Spring AI 用了大量反射，
-精简后必须逐个 provider 实测，不要凭「看起来只用到 java.base」就砍。
+精简后必须逐个 provider 实测，不要凭「看起来只用到 java.base」就砍。`runtime\lib\ct.sym`
+（8.5 MB）是编译期签名表，运行时用不到，可安全删除。
 
 ## 已知限制
 
@@ -144,7 +158,8 @@ springai-code-tui-desktop/target/dist/CodeTui/
 - **工作目录就是启动时的当前目录**（`user.dir`）：双击 exe 时它是 `CodeTui` 目录本身，
   会话、权限规则、MCP 配置都落在那个目录的 `.codetui/` 下。想让它改某个项目的代码，
   目前要从那个项目目录启动。
-- **打包会失败在文件占用上**：重复打包前先关掉正在运行的程序。脚本会尝试删除旧产物，
-  删不掉时改名保留并提示（Windows 上刚退出的进程可能仍持有文件句柄）。
+- **打包会失败在文件占用上**：重复打包前先关掉正在运行的程序；不想手动关就加 `-Force`，
+  由脚本结束进程。旧产物删不掉时会改名成 `CodeTui.old.<时分秒>` 保留（Windows 上刚退出的
+  进程可能仍持有文件句柄），积多了用 `-Clean` 清。
 - **设置面板只覆盖模型配置**：联网搜索的 `BOCHA_API_KEY` / `BRAVE_API_KEY`、并发数、
   hook 等进阶开关仍只认环境变量。

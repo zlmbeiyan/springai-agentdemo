@@ -23,7 +23,7 @@ Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），�
 | `springai-jline-demo` | 第④步：JLine 3 终端基础 | 无 |
 | `springai-tamboui-demo` | 第⑤步：TamboUI 终端 UI 框架入门课程（八课递进：创建→渲染模型→文本→组件→布局→事件→DSL→行内，衔接 code-tui 视图） | 少量 |
 | `springai-code-tui` | 第⑥步：编码智能体（主要开发阵地，绝大多数测试在这里） | 全量 |
-| `springai-code-tui-desktop` | 桌面端：code-tui 的 JavaFX 前端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 走界面「设置」而非环境变量 | 少量 |
+| `springai-code-tui-desktop` | 桌面端：code-tui 的 JavaFX 前端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
 | `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂，`core` / `agent` 共用 | 无 |
 
@@ -58,9 +58,16 @@ mvn -DskipTests package
 
 # 发布包（产出 target/*-dist.tar.gz 与 .zip）
 mvn -pl springai-code-tui -am package -Pdist
+
+# 桌面端自包含包（Windows；macOS/Linux 用 scripts/package-desktop.sh）
+powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 ```
 
 未改代码的打包一律加 `-DskipTests`。
+
+桌面端打包脚本要求 `mvn` 在 `PATH`、`JAVA_HOME` 指向 JDK 17+（`jpackage` 只在完整 JDK 里），
+缺哪个直接报错并给出 `setx` 命令——不做路径猜测。`-SkipBuild` 只重跑 jpackage，
+`-Force` 自动结束占用 jar 的实例，`-Clean` 清 `target\dist\CodeTui.old.*`。
 
 ## 代码约束
 

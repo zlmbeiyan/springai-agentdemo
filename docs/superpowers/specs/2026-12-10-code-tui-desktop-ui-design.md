@@ -105,7 +105,7 @@ JavaFX Application Thread
 | `TOOL_START` / `TOOL_OK` / `TOOL_FAIL` | 可折叠工具卡片（标题行 + 入参/输出折叠区），失败卡片红色边框 |
 | `TODO` | 右侧计划面板（复用 `todoSnapshot()`） |
 | `SUBAGENT_START` / `SUBAGENT_TOOL` / `SUBAGENT_END` | 工具卡片内缩进一层，或子 agent 树节点 |
-| `DIFF` | diff 卡片：`+` 行绿底、`-` 行红底（复用 `GitSnapshot` 取原文） |
+| `DIFF` | diff 卡片：`+` 行绿底、`-` 行红底（原计划复用 `GitSnapshot` 取原文；该类已于 2026-12-11 删除，`Kind.DIFF` 通道当前无生产者，将来接 `/diff` 需重写取快照逻辑） |
 | `ERROR` | 红色提示条 |
 | `INFO` | 灰色系统行 |
 

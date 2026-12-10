@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange)](https://adoptium.net/)
 
-**[⬇️ 下载 code-tui](https://github.com/javaside/springai-agentdemo/releases/latest)** ·
+**[⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)** ·
 [变更日志](CHANGELOG.md) ·
 [参与贡献](CONTRIBUTING.md) ·
 [安全策略](SECURITY.md)
@@ -15,7 +15,7 @@
 
 ![code-tui 启动画面](docs/images/code-tui-startup.png)
 
-*学习路线的终点：`springai-code-tui` 启动后的样子——一个真正能干活的命令行编码智能体。*
+*学习路线的终点：桌面端启动后的样子——一个真正能干活的编码智能体。*
 
 这是一个 Java 后端开发者**从零学会 Agent 开发**的实战项目。
 
@@ -33,11 +33,11 @@
 | ③ | [springai-boot-demo](springai-boot-demo/README.md) | （工程化） | Spring Boot 自动装配、MCP、会话落库 |
 | ④ | [springai-jline-demo](springai-jline-demo/README.md) | （界面） | JLine 3 终端界面基础 |
 | ⑤ | [springai-tamboui-demo](springai-tamboui-demo/README.md) | （界面·框架） | TamboUI 终端 UI 框架入门课程（八课：创建→渲染模型→文本→组件→布局→事件→DSL→行内） |
-| ⑥ | [springai-code-tui](springai-code-tui/README.md) | 全部组装 | 真正的命令行编码智能体 |
+| ⑥ | [springai-code-tui](springai-code-tui/README.md) + [springai-code-tui-desktop](springai-code-tui-desktop/README.md) | 全部组装 | agent 核心 + JavaFX 桌面端（唯一交互入口） |
 
-> **两类读者**：想学 Agent 开发 → 从下方第 1 步开始；只想用终端编码智能体 →
-> [⬇️ 下载 code-tui](https://github.com/javaside/springai-agentdemo/releases/latest)
-> （发布包附 SHA-256 校验和，安装见[模块 README](springai-code-tui/README.md)）。
+> **两类读者**：想学 Agent 开发 → 从下方第 1 步开始；只想用编码智能体 →
+> [⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)
+> （双击 exe 即可运行，模型 key 在界面「设置」里填）。
 
 ## 学习路线
 
@@ -160,32 +160,33 @@ Agent 需要 UI。JLine 3 的 `TerminalBasics` 是一个单文件示例，按 `T
 
 **✅ 自测（毕业题）**：不看教程从零写一个全屏应用（布局+组件+按键交互）——写出来即毕业。
 
-### 第 6 步 · springai-code-tui —— 拼成一个真正的 Agent
+### 第 6 步 · springai-code-tui + 桌面端 —— 拼成一个真正的 Agent
 
-前五步的零件，在这里以生产级形态组装。**先说清体量**：code-tui 是一个近三万行、
+前五步的零件，在这里以生产级形态组装。**先说清体量**：agent 核心是一个近三万行、
 二十多个功能域的真实工程，不是又一个 demo。第 6 步不是「读完」，而是「边用边读」，请合理安排时间。
+交互入口只有 JavaFX 桌面端；命令行 TUI 与 headless 形态已移除。
 
-| 你学过的概念 | 在 code-tui 里的样子 |
+| 你学过的概念 | 在 agent 核心里的样子 |
 |---|---|
 | 工具调用（第 2 步） | 文件读写、Shell、Grep/Glob、联网搜索（需另配搜索 Key）、网页抓取 |
 | 多步 Agent（第 2 步） | 自动规划并连续调用工具完成编码任务 |
 | 对话记忆 / 会话记忆（第 2 步） | 会话示例里的内存仓库换成文件仓库，窗口压缩换成按 token 预算触发的摘要压缩（接入 Advisor 链），另有跨会话长期记忆与 `AGENTS.md` 项目指令，详见模块 README |
-| MCP（第 3 步） | 本地 stdio + 远程 Streamable HTTP，`/mcp` 面板运行期启停，`/reload` / 面板 `r` 键重载配置（无需重启） |
-| 终端基础（第 4 步）+ TUI 框架（第 5 步） | 单栏对话式 TUI：流式输出、计划面板、任务面板、状态栏（TamboUI 行内模式 + Toolkit DSL） |
+| MCP（第 3 步） | 本地 stdio + 远程 Streamable HTTP，桌面端运行期可重载配置 |
+| 终端基础（第 4 步）+ TUI 框架（第 5 步） | 桌面端换成 JavaFX + WebView 对话流；事件仍走同一套 `AgentListener` 接缝 |
 
 另有学习路线之外的进阶能力：多 provider 切换、子 Agent（`Task`/`ParallelTasks` 并发委派）、
 权限审批（四档权限模式 + 任何 allow 规则都盖不住的内置底线）、回合中插话、视觉输入（图片不写入对话记忆）。
-完整功能与配置见[模块 README](springai-code-tui/README.md)。
+完整功能与配置见[桌面端 README](springai-code-tui-desktop/README.md)。
 
-**怎么学这一步**：先下载发布包，把它当工具用一天；然后对照 [implementation-map.md](springai-code-tui/docs/implementation-map.md)
+**怎么学这一步**：先下载桌面端，把它当工具用一天；然后对照 [implementation-map.md](springai-code-tui/docs/implementation-map.md)
 （按功能列出「入口 → 关键类 → 实现要点」，主要面向要改代码的读者）阅读源码——你会不断遇到
 前五步学过的概念，只是换成了生产级实现；读不懂的部分可以先跳过。
-这一步的难点更多在终端 UI 与权限工程，而不是新的 Agent 概念。
+这一步的难点更多在 UI 接缝与权限工程，而不是新的 Agent 概念。
 
-**✅ 自测**：用它干一天活后回答——执行前后各看一次 `/context`，占用变化最大的分桶是哪个？为什么长会话没把上下文撑爆？
+**✅ 自测**：用它干一天活后回答——执行前后各看一次上下文用量，占用变化最大的分桶是哪个？为什么长会话没把上下文撑爆？
 
-> **想直接用它，不想学？** [⬇️ 下载发布包](https://github.com/javaside/springai-agentdemo/releases/latest)
-> （JDK 17+，填一个 API Key 即可用；发布包附 SHA-256 校验和），安装与配置步骤见[模块 README](springai-code-tui/README.md)。
+> **想直接用它，不想学？** [⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)
+> （双击 exe，填一个 API Key 即可用），安装与配置步骤见[桌面端 README](springai-code-tui-desktop/README.md)。
 > ⚠️ 它不是安全沙箱：会给 Agent 开放本机文件系统与 shell 的实质性访问，请只在可随意丢弃、
 > 被 Git 干净纳管的目录中运行（详见[安全策略](SECURITY.md)）。
 
@@ -219,23 +220,12 @@ java -jar springai-jline-demo/target/springai-jline-demo-<version>.jar
 # 第 5 步：TUI 框架课程（六课菜单），同样需真实终端
 java -jar springai-tamboui-demo/target/springai-tamboui-demo-<version>.jar
 
-# 第 6 步 code-tui：从可随意丢弃、被 Git 干净纳管的项目目录启动（详见该步说明）
-cd /path/to/disposable-git-project
-java -jar /path/to/springai-agentdemo/springai-code-tui/target/springai-code-tui.jar
-```
-
-**桌面版**（`springai-code-tui-desktop`，JavaFX 界面）复用 code-tui 的 agent 核心，只换界面层。
-从源码运行要手工拼 JavaFX 的 classpath，建议直接打成双击即用的可执行程序：
-
-```bash
-# Windows（需 mvn 在 PATH、JAVA_HOME 指向 JDK 17+）
+# 第 6 步：桌面端（唯一交互入口），从可随意丢弃、被 Git 干净纳管的项目目录启动
 powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
-
-# macOS / Linux
-./scripts/package-desktop.sh
 ```
 
-详见 [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。
+打包产物在 `springai-code-tui-desktop/target/dist/CodeTui/CodeTui.exe`，双击运行；
+模型 key 在界面右上角「⚙ 设置」里填。
 
 ### 常见问题
 
@@ -245,11 +235,11 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 - **想换模型**：Spring AI 的 API 与模型解耦。原始 API 模块：换掉 `spring-ai-deepseek` 依赖，
   `main` 里改用对应 `XxxApi`/`XxxChatModel`；boot 模块：换 starter，改 `spring.ai.<model>.*` 配置。
   业务代码（用 `ChatClient` 的部分）基本不用动。
-- **code-tui 还额外支持**：智谱 GLM / 通义千问 / Anthropic / OpenAI / OpenCode Go，
+- **桌面端还额外支持**：智谱 GLM / 通义千问 / Anthropic / OpenAI / OpenCode Go，
   各家模型清单可经 `*_MODELS` 环境变量配置。
 - **桌面版没有 key 也能启动**：点右上角「⚙ 设置」填一家即可，保存后立即重连，不用重启。
   填在哪个页签就必须是哪一家的 key（key 与 provider 不匹配会直接 401）。配置落在
-  `~/.codetui/desktop-settings.env`，与 TUI 的 `config.env` 分开存。
+  `~/.codetui/desktop-settings.env`。
 - **示例跑不通**：请附上完整报错信息，提交 [GitHub Issue](https://github.com/javaside/springai-agentdemo/issues)。
 
 ## 各模块详细文档
@@ -266,14 +256,14 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 - **变更日志**：[CHANGELOG.md](CHANGELOG.md)（各版本发布说明的索引，含发布文件与 SHA-256 校验和）
 - **贡献指南**：[CONTRIBUTING.md](CONTRIBUTING.md)（测试命令必须带 `-pl` 模块作用域、真机冒烟测试的 env 门控、spec → plan → TDD 的改动流程）
 - **安全策略**：[SECURITY.md](SECURITY.md)。发现漏洞请**勿提交公开 Issue**，发邮件到 283323279@qq.com。
-  注意其中「已知且被接受的风险」一节——`springai-code-tui` 无沙箱是有意为之，不作为漏洞受理。
+  注意其中「已知且被接受的风险」一节——agent 核心与桌面端无沙箱是有意为之，不作为漏洞受理。
 
 ## 许可
 
 本项目以 [Apache License 2.0](LICENSE) 开源（另见 [NOTICE](NOTICE)）。
 
 选它的理由：与所依赖的 Spring AI / spring-ai-community 的许可保持一致，附带显式专利授权；
-`springai-code-tui` 的发布包（`-Pdist`）会分发第三方 jar，故包内随附 `LICENSE` 与 `NOTICE`。
+桌面端发布包会分发第三方 jar，故包内随附 `LICENSE` 与 `NOTICE`。
 
-> `springai-code-tui` 开放了本机文件系统与 shell 的实质性访问，且**不是安全沙箱**——按 Apache 2.0 的
-> 「AS IS」条款不提供任何担保。请先阅读该模块 README 的「安全声明」，再自担风险使用。
+> agent 核心与桌面端开放了本机文件系统与 shell 的实质性访问，且**不是安全沙箱**——按 Apache 2.0 的
+> 「AS IS」条款不提供任何担保。请先阅读桌面端 README 的「安全声明」，再自担风险使用。

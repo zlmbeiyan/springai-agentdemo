@@ -770,8 +770,8 @@ PNG 经 `Read` 后可能成为带行号 hexdump，看起来不像典型二进制
 
 | 类 | 作用 |
 | --- | --- |
-| `ui.ImageAttachmentDetector` | 从输入文本识别图片路径 |
-| `ui.ImageAttachmentInjector` | 把用户图片追加成消息引用（TUI 与桌面端共用；`CodeTuiView.injectAttachments` 仅委托） |
+| `media.ImageAttachmentDetector` + `media.DetectedImage` | 从输入文本识别图片路径（2026-12-11 从 `ui` 移入媒体域） |
+| `ui.ImageAttachmentInjector`（已删） | 原 TUI 侧把用户图片追加成消息引用；2026-12-10 随终端渲染删除，桌面端图片输入待接 |
 | `media.MagicSniffer` | 按文件内容判断真实类型 |
 | `media.PathContainment` | 解符号链接后执行项目路径边界检查 |
 | `media.MediaArtifactStore` | 内容寻址、原子写和 artifact 去重 |
@@ -791,8 +791,8 @@ PNG 经 `Read` 后可能成为带行号 hexdump，看起来不像典型二进制
 
 | 测试 | 钉住的契约 |
 | --- | --- |
-| `ImageAttachmentDetectorTest` | 路径、转义、中文、魔数、数量和缓存 |
-| `AttachmentInjectionTest` | 项目内外附件、引用注入、能力闸门和撤销 |
+| `ImageAttachmentDetectorTest` | 路径、转义、中文、魔数、数量和缓存（随被测类移入 `agent.media` 测试包） |
+| `AttachmentInjectionTest`（已删） | 原钉住项目内外附件、引用注入、能力闸门和撤销；随 `ImageAttachmentInjector` 一并移除 |
 | `FileReferenceParserTest` | 越界、符号链接、重复字段和文件名注入 |
 | `MediaExternalizingCallbackTest` | MCP、Read、项目外文件和 fail-closed |
 | `VisionMaterializerTest` | 消息链、当前回合、去重、预算和 delivery |

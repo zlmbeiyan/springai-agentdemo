@@ -30,11 +30,7 @@ surefire 默认视为失败（`No tests matching pattern "SomeTest" were execute
 **不要用整仓 `mvn test`** —— 仓库里有几个空的 demo 模块会让它失败。这条也别指望
 `surefire.failIfNoSpecifiedTests` 来救：它只作用于带 `-Dtest` 的调用，对整仓失败无效。
 
-打发布包：
-
-```bash
-mvn -pl springai-code-tui -am package -Pdist      # 产出 target/*-dist.tar.gz 与 .zip
-```
+`springai-code-tui` 现在是库（agent 核心），不再产出命令行发行包；可分发产物只有桌面端，见下节。
 
 ### 打桌面端可执行程序（jpackage）
 

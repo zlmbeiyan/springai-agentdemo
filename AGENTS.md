@@ -1,14 +1,15 @@
 # AGENTS.md
 
-本文件是给在本仓库工作的 AI 编码智能体（Claude Code、Codex、code-tui 等）的项目指令，
+本文件是给在本仓库工作的 AI 编码智能体（Claude Code、Codex、CodeTui 桌面端等）的项目指令，
 约定与 [CONTRIBUTING.md](CONTRIBUTING.md) 一致；该文档始终是更权威的细节来源，冲突时以它为准。
-本仓库自己的 `springai-code-tui` 启动时也会读取并注入本文件（项目级一层）。
+桌面端启动时由 agent 核心读取并注入本文件（项目级一层）。
 
 ## 项目概览
 
 Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），主线是 Spring AI 2.0：
 前五个模块按学习路线递进（对话 → 工具/记忆/循环 → Boot 自动装配 → 终端界面 → TUI 框架），
-第六个模块 `springai-code-tui` 把全部知识组装成一个近三万行的生产级命令行编码智能体。
+第六个模块拆成两层：`springai-code-tui` 是近三万行的 agent 核心库，`springai-code-tui-desktop`
+是唯一交互入口（JavaFX 桌面端）。命令行 TUI 与 headless 形态已移除。
 
 - 技术栈：Java 17、Maven 3.9+、Spring AI 2.0.x（BOM 统一版本；core/agent 模块**不用** Spring Boot）。
 - 文档语言：中文（注释、错误消息、提交正文均为中文，这是仓库常态）。
@@ -22,13 +23,13 @@ Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），�
 | `springai-boot-demo` | 第③步：Spring Boot starter 自动装配 + MCP + 会话落库（JDBC） | 无 |
 | `springai-jline-demo` | 第④步：JLine 3 终端基础 | 无 |
 | `springai-tamboui-demo` | 第⑤步：TamboUI 终端 UI 框架入门课程（八课递进：创建→渲染模型→文本→组件→布局→事件→DSL→行内，衔接 code-tui 视图） | 少量 |
-| `springai-code-tui` | 第⑥步：编码智能体（主要开发阵地，绝大多数测试在这里） | 全量 |
-| `springai-code-tui-desktop` | 桌面端：code-tui 的 JavaFX 前端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
+| `springai-code-tui` | 第⑥步下层：agent 核心库（装配、工具、会话、权限、子 agent；TUI/headless 已移除） | 全量 |
+| `springai-code-tui-desktop` | 第⑥步上层：唯一交互入口（JavaFX，复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
 | `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂，`core` / `agent` 共用 | 无 |
 
-读 code-tui 源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
-入手（按功能列「入口 → 关键类 → 实现要点」）。
+读 agent 核心源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
+入手（按功能列「入口 → 关键类 → 实现要点」；其中 TUI 相关章节已随终端形态移除，保留为历史索引）。
 
 ## 构建与测试命令
 
@@ -55,9 +56,6 @@ mvn -pl springai-code-tui-desktop -am test
 ```bash
 # 编译其余模块（对齐 CI）
 mvn -DskipTests package
-
-# 发布包（产出 target/*-dist.tar.gz 与 .zip）
-mvn -pl springai-code-tui -am package -Pdist
 
 # 桌面端自包含包（Windows；macOS/Linux 用 scripts/package-desktop.sh）
 powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
@@ -121,4 +119,4 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 ## 安全
 
 - 发现安全问题**不要开公开 issue**，见 [SECURITY.md](SECURITY.md)。
-- `springai-code-tui` 无沙箱是已知且被接受的风险，不作为漏洞受理。
+- `springai-code-tui`（agent 核心）与桌面端无沙箱是已知且被接受的风险，不作为漏洞受理。

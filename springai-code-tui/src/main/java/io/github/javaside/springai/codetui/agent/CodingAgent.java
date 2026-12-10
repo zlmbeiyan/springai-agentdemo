@@ -871,7 +871,7 @@ public final class CodingAgent implements SubmitHandler {
     }
 
     /** 根因串：沿 cause 链取首个非空 message，兜底类名——推导委托 {@link RetryPolicy#firstNonBlankMessage}
-     * （与 reasonOf 同源，防两处漂移）；不做宽截断（与 reasonOf 的显示宽 60 截断语义区分）。 */
+     * （与 reasonOf 同源，防两处漂移）；不做宽截断（{@code ConversationState} 渲染提示行时按列预算统一截）。 */
     private static String rootCauseText(Throwable err) {
         return RetryPolicy.firstNonBlankMessage(err, err.getClass().getSimpleName());
     }

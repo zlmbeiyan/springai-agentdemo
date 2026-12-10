@@ -1,6 +1,5 @@
 package io.github.javaside.springai.codetui.agent.llm;
 
-import dev.tamboui.text.CharWidth;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -57,9 +56,6 @@ public final class RetryingStreamChatModel implements ChatModel {
 
     /** 重试次数（⚠ 首参是重试次数不是总尝试数）：总尝试 = 7，与子 agent 对齐。退避常量的唯一真相源在 {@link RetryPolicy}。 */
     public static final long L1_RETRIES = 6;
-
-    /** reason 的显示宽上限（UI ↻ 行 reason 部分的预算，超出尾加 …）。 */
-    static final int REASON_MAX_WIDTH = 60;
 
     private final ChatModel delegate;
     /** 可选重试事件钩子（UI ↻ 行）；null = no-op。 */
@@ -149,13 +145,16 @@ public final class RetryingStreamChatModel implements ChatModel {
     /**
      * 根因摘要（直接流入 UI ↻ 行，规则钉死不得自行发明）：沿 cause 链取首个非空 message——推导委托
      * {@link RetryPolicy#firstNonBlankMessage}（与 CodingAgent rootCauseText 同源，防两处漂移），
-     * 类名兜底，显示宽超 {@value #REASON_MAX_WIDTH} 尾加 …。
+     * 类名兜底。
+     *
+     * <p><b>本层不截断</b>（2026-12-11 改）：列预算是 UI 的事——{@code ConversationState.onRetryScheduled}
+     * 按 80 列减去「↻ 重试中（n/7）：」与「，Xs 后重发」的剩余预算再截，那才是屏幕上真正生效的一次。
+     * 这里再按显示宽截一遍是两层截断：屏幕上短了没人受益，而 {@code log.warn} 会丢掉半截根因。
+     * 这也与 {@link RetryPolicy} 对 reason 的约定一致（未截断，截断由 UI 层做）。
      */
     static String reasonOf(Throwable failure) {
         if (failure == null) return "unknown";
-        return CharWidth.truncateWithEllipsis(
-                RetryPolicy.firstNonBlankMessage(failure, failure.getClass().getSimpleName()),
-                REASON_MAX_WIDTH, "…", CharWidth.TruncatePosition.END);
+        return RetryPolicy.firstNonBlankMessage(failure, failure.getClass().getSimpleName());
     }
 
     /** 主 agent 不用 call()；原样委托（与 stream 路径的重试语义无关）。 */

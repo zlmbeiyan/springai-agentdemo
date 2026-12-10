@@ -83,6 +83,17 @@ java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1
 ```
 
+本机的 mvn / JDK 没进 `PATH` 时用这层包装脚本：它按 `PATH → JAVA_HOME → 常见安装目录` 自动探测，
+默认带 `-Force`（先结束占用 jar 的实例），并打印最终使用的 mvn / JDK 路径。
+
+```powershell
+.\scripts\pack-desktop.ps1                    # 完整构建 + 打包
+.\scripts\pack-desktop.ps1 -SkipBuild          # 只重跑 jpackage（只改了资源 / CSS / JS）
+.\scripts\pack-desktop.ps1 -SkipBuild -Clean   # 顺带清掉 target\dist\CodeTui.old.* 残留
+```
+
+cmd 里用同参数调用 `scripts\pack-desktop.cmd`，也可以直接双击它。
+
 ### macOS / Linux
 
 ```bash

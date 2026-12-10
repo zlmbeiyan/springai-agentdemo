@@ -50,6 +50,9 @@ powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1   # Windows
 ./scripts/package-desktop.sh                                          # macOS / Linux
 ```
 
+Windows 上 mvn / JDK 没进 `PATH` 时用包装脚本 `scripts\pack-desktop.cmd`（内部是
+`pack-desktop.ps1`）：自动探测两者路径、默认结束占用 jar 的实例，`-SkipBuild` 只重跑 jpackage。
+
 脚本参数（`-Jdk` / `--jdk` 用于 `JAVA_HOME` 没配的机器）、产物结构和已知限制见
 [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。下面是它等价的手工步骤。
 

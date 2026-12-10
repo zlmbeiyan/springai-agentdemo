@@ -94,7 +94,7 @@ public final class DesktopLauncher extends Application {
             System.err.println("样式表缺失：/desktop/app.css（打包时 resources 未带上？）");
         }
 
-        stage.setTitle("CodeTui");
+        stage.setTitle("CODE TUI");
         // 窗口 / 任务栏 / Alt-Tab 图标。与 exe 文件图标是两个独立的东西：
         // 后者来自 jpackage 的 --icon（src/package/app.ico），这里只负责运行中的窗口。
         // 资源缺失不拦启动——图标问题不该让用户连界面都进不去。

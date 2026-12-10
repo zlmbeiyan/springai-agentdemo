@@ -36,6 +36,73 @@ surefire 默认视为失败（`No tests matching pattern "SomeTest" were execute
 mvn -pl springai-code-tui -am package -Pdist      # 产出 target/*-dist.tar.gz 与 .zip
 ```
 
+### 打桌面端可执行程序（jpackage）
+
+`springai-code-tui-desktop` 是 JavaFX 桌面前端，用 JDK 自带的 `jpackage` 打成**自包含镜像**
+（内含 JRE，目标机不用装 Java）。`jpackage` 随 JDK 17+ 一起提供，不在 `PATH` 里时用
+`$JAVA_HOME/bin/jpackage`。它**不支持交叉打包**：Windows 上产出 `.exe`，
+macOS / Linux 要在各自平台上跑同样的步骤。
+
+仓库已带一键脚本，正常情况下不需要手敲下面的步骤：
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1   # Windows
+./scripts/package-desktop.sh                                          # macOS / Linux
+```
+
+脚本参数（`-Jdk` / `--jdk` 用于 `JAVA_HOME` 没配的机器）、产物结构和已知限制见
+[springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。下面是它等价的手工步骤。
+
+```bash
+# 1. 构建（-am 顺带产出最新的 springai-code-tui.jar）
+mvn -pl springai-code-tui-desktop -am package -DskipTests
+
+# 2. 把运行期依赖收集到打包输入目录
+mvn -pl springai-code-tui-desktop dependency:copy-dependencies \
+    -DoutputDirectory=target/dist/input -DincludeScope=runtime
+
+# 3. 放入主 jar，并用刚构建的 code-tui 覆盖本地仓库里的旧版（见下方坑 ①）
+cd springai-code-tui-desktop
+cp target/springai-code-tui-desktop-<version>.jar target/dist/input/
+cp ../springai-code-tui/target/springai-code-tui.jar \
+   target/dist/input/springai-code-tui-<version>.jar
+
+# 4. 生成自包含镜像
+jpackage --type app-image --name CodeTui --app-version <version> \
+    --input target/dist/input \
+    --main-jar springai-code-tui-desktop-<version>.jar \
+    --main-class io.github.javaside.springai.codetui.desktop.DesktopMain \
+    --dest target/dist --java-options "-Dfile.encoding=UTF-8"
+```
+
+产物：`springai-code-tui-desktop/target/dist/CodeTui/CodeTui.exe`。
+**分发时整个 `CodeTui` 目录一起打包**——exe 只是启动器，`app/`（依赖 jar）与 `runtime/`（JRE）在子目录里。
+
+三个不写下来就会踩的坑：
+
+① **第 3 步的覆盖不能省**。`dependency:copy-dependencies` 解析到的是**本地仓库里**的
+`springai-code-tui-<version>.jar`，不是刚构建的产物。不覆盖的话，打出来的程序里没有最新的
+code-tui 改动，运行时报 `NoSuchMethodError`（实测：桌面端调用新增的 `assemble` 重载时命中）。
+覆盖时**文件名必须保持仓库里的那个名字**，因为 desktop jar 的 `MANIFEST` 里 `Class-Path`
+按这个名字引用它。
+
+② **不要改成打 fat jar**。JavaFX 的 native dll 在 `javafx-graphics-*-win.jar` 里，靠 jar 内
+相对路径与 `ServiceLoader` 加载，shade 合并会把路径和模块信息一起破坏。所以 desktop 模块的
+`maven-jar-plugin` 配了 `addClasspath`（`classpathPrefix` 留空），依赖清单写进 `MANIFEST`
+的 `Class-Path`，由 jpackage 启动器从 `app/` 同级目录解析。附带好处是这个 jar 也能直接
+`java -jar` 运行。
+
+③ **重复打包前先关掉正在运行的 `CodeTui.exe`**。jpackage 发现目标目录已存在会直接失败；
+而 Windows 上文件被占用时，连删除/改名该目录都会失败（实测报
+`annotations-13.0.jar 正由另一进程使用`）。先关窗口，再打包。
+
+默认产出的 `runtime/` 是全量 JRE（约 126 MB），整个目录约 320 MB。想减体积可以给 jpackage
+加 `--add-modules` 做 jlink 精简，但 Spring AI 用了大量反射，精简后必须逐个 provider 实测，
+不要凭「看起来只用到 java.base」就砍。
+
+`--type app-image` 产出的是绿色版。要 `.msi` 安装包需先装 [WiX Toolset](https://wixtoolset.org/)
+3.x 并把 `--type` 换成 `msi`；macOS 对应 `dmg` / `pkg`，Linux 对应 `deb` / `rpm`。
+
 ## 依赖真实网络 / API key 的测试
 
 仓库里有若干**真机冒烟测试**，一律用 `@EnabledIfEnvironmentVariable` 门控——**没配对应变量就自动跳过，不算失败**：

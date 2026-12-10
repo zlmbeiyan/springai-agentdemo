@@ -23,6 +23,7 @@ Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），�
 | `springai-jline-demo` | 第④步：JLine 3 终端基础 | 无 |
 | `springai-tamboui-demo` | 第⑤步：TamboUI 终端 UI 框架入门课程（八课递进：创建→渲染模型→文本→组件→布局→事件→DSL→行内，衔接 code-tui 视图） | 少量 |
 | `springai-code-tui` | 第⑥步：编码智能体（主要开发阵地，绝大多数测试在这里） | 全量 |
+| `springai-code-tui-desktop` | 桌面端：code-tui 的 JavaFX 前端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 走界面「设置」而非环境变量 | 少量 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
 | `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂，`core` / `agent` 共用 | 无 |
 
@@ -39,6 +40,9 @@ mvn -pl springai-code-tui -am test
 
 # 单个测试类
 mvn -pl springai-code-tui -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false
+
+# 桌面端模块（-am 不可省：desktop 依赖 code-tui，单模块构建会用本地仓库里的旧 jar）
+mvn -pl springai-code-tui-desktop -am test
 ```
 
 两条硬约束，缺一必挂：

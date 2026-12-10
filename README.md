@@ -224,6 +224,19 @@ cd /path/to/disposable-git-project
 java -jar /path/to/springai-agentdemo/springai-code-tui/target/springai-code-tui.jar
 ```
 
+**桌面版**（`springai-code-tui-desktop`，JavaFX 界面）复用 code-tui 的 agent 核心，只换界面层。
+从源码运行要手工拼 JavaFX 的 classpath，建议直接打成双击即用的可执行程序：
+
+```bash
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts\package-desktop.ps1
+
+# macOS / Linux
+./scripts/package-desktop.sh
+```
+
+详见 [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。
+
 ### 常见问题
 
 - **首次启动 core/boot 程序时**会从 GitHub 下载本地模型文件（约 90MB，与是否运行向量/RAG 示例无关）。
@@ -234,6 +247,9 @@ java -jar /path/to/springai-agentdemo/springai-code-tui/target/springai-code-tui
   业务代码（用 `ChatClient` 的部分）基本不用动。
 - **code-tui 还额外支持**：智谱 GLM / 通义千问 / Anthropic / OpenAI / OpenCode Go，
   各家模型清单可经 `*_MODELS` 环境变量配置。
+- **桌面版没有 key 也能启动**：点右上角「⚙ 设置」填一家即可，保存后立即重连，不用重启。
+  填在哪个页签就必须是哪一家的 key（key 与 provider 不匹配会直接 401）。配置落在
+  `~/.codetui/desktop-settings.env`，与 TUI 的 `config.env` 分开存。
 - **示例跑不通**：请附上完整报错信息，提交 [GitHub Issue](https://github.com/javaside/springai-agentdemo/issues)。
 
 ## 各模块详细文档
@@ -243,6 +259,7 @@ java -jar /path/to/springai-agentdemo/springai-code-tui/target/springai-code-tui
 - [springai-boot-demo/README.md](springai-boot-demo/README.md)
 - [springai-jline-demo/README.md](springai-jline-demo/README.md)
 - [springai-code-tui/README.md](springai-code-tui/README.md)
+- [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)
 
 ## 参与与安全
 

@@ -106,12 +106,20 @@ public final class ConversationView {
         flushAssistantRun(run);
     }
 
-    /** 更新「生成中」区域（每帧覆盖，不是追加）。 */
+    /**
+     * 更新「生成中」区域（每帧覆盖，不是追加）。
+     *
+     * <p><b>边流边渲染 Markdown</b>：早先直接把累积原文塞进 {@code textContent}，
+     * 整段回复期间满屏都是源码（{@code ## 标题}、{@code **粗体**}），收尾定稿那一瞬才“变好看”。
+     * 现在每帧渲染一次 HTML——与定稿走同一个 {@link MarkdownHtmlRenderer}，
+     * 因此流式阶段的排版与最终排版完全一致。
+     */
     public void updateStreaming(String text) {
         if (!pageLoaded) {
             return;
         }
-        execute("updateStreaming(" + JsonStrings.quote(text) + ")");
+        String html = MarkdownHtmlRenderer.toHtml(text == null ? "" : text, OutputLine.Kind.ASSISTANT);
+        execute("updateStreamingHtml(" + JsonStrings.quote(html) + ")");
     }
 
     /** 回合结束：清空生成中区域（最终内容已由 ASSISTANT 行追加）。 */
@@ -125,24 +133,65 @@ public final class ConversationView {
     }
 
     /**
-     * 更新「思考过程」块（传累计全文，每帧覆盖，不是追加）。
+     * 追加一段思考文本（增量）。
      *
-     * <p>传全文而不是增量：WebView 侧只做一次 DOM 赋值，省掉增量拼接的状态；思考文本量级远小于
-     * 正文，覆盖写的代价可以接受。
+     * <p><b>为什么是增量</b>：{@code ConversationState.reasoning} 是回合级单个串，
+     * 模型在两次工具调用之间继续思考时它只往后长；而 UI 上应该<b>另起一块</b>
+     * （上一块已经随工具调用折叠了）。由调用方算增量、这里只追加，两个职责就分开了。
+     *
+     * <p>思考块插在 {@code #log} 末尾——此刻本回合还没有正文块，位置天然是「本轮最开始」。
      */
-    public void updateReasoning(String text) {
-        if (!pageLoaded) {
+    public void appendReasoning(String delta) {
+        if (!pageLoaded || delta == null || delta.isEmpty()) {
             return;
         }
-        execute("updateReasoning(" + JsonStrings.quote(text) + ")");
+        execute("appendReasoning(" + JsonStrings.quote(delta) + ")");
     }
 
-    /** 回合结束：思考块标题从「思考中」改为「已思考」，内容保留供回看。 */
+    /** 回合结束 / 正文或工具开始：思考块标题改「已思考」并自动折叠，内容保留供回看。 */
     public void finishReasoning() {
         if (!pageLoaded) {
             return;
         }
         execute("finishReasoning()");
+    }
+
+    /** 追加一张内联卡片（审批 / 提问 / 计划）——HTML 由 {@code ModalCard} 生成。 */
+    public void appendModal(String html) {
+        if (!pageLoaded || html == null || html.isEmpty()) {
+            return;
+        }
+        emit("appendModal(" + JsonStrings.quote(html) + ")", false);
+    }
+
+    /** 把卡片收成结论：按钮区换成一行文案，卡片本身留在历史里。 */
+    public void resolveModal(long id, String summary) {
+        if (!pageLoaded) {
+            return;
+        }
+        execute("resolveModal(" + id + ", " + JsonStrings.quote(summary == null ? "" : summary) + ")");
+    }
+
+    /**
+     * 取走卡片上积压的点击动作。
+     *
+     * <p>返回串的格式见 {@code ModalActionCodec}（一行一个动作）。页面未就绪时返回空串——
+     * 那时不可能有点击。
+     */
+    public String takeModalActions() {
+        if (!pageLoaded) {
+            return "";
+        }
+        try {
+            Object raw = engine.executeScript(
+                    "window.__modalActions.splice(0, window.__modalActions.length).join('\\n')");
+            return raw instanceof String text ? text : "";
+        } catch (RuntimeException e) {
+            // 页面还没跑到脚本末尾（或资源是旧版本）时取不到队列：这一帧没有动作可处理，
+            // 绝不能让它把 AnimationTimer 的帧打断——那会让整个界面停止刷新。
+            log.warn("读取卡片动作失败（{}）", e.toString());
+            return "";
+        }
     }
 
     /** 换会话/清屏。 */
@@ -209,13 +258,69 @@ public final class ConversationView {
         return count instanceof Number number ? number.intValue() : -1;
     }
 
-    /** 工具卡片数量（冒烟用）：一次调用应只有一张卡（结束事件并入，不新开）。 */
+    /**
+     * 工具调用行数（冒烟用）：一次调用只占一行（结束事件并入该行，不新开）。
+     *
+     * <p>连续调用被折进同一个 {@code .tool-group}，所以数的是行（{@code .tool-line}）而不是卡片。
+     * 结果标记没并进去时这里会多出一行「运行中」的行、同时 {@link #orphanToolResults()} 多一条，
+     * 两个数一起看才判得出「并入」这条链路是否真的走通。
+     */
     public int toolCards() {
         if (!pageLoaded) {
             return -1;
         }
-        Object count = engine.executeScript("document.querySelectorAll('#log .tool').length");
+        Object count = engine.executeScript("document.querySelectorAll('#log .tool-line').length");
         return count instanceof Number number ? number.intValue() : -1;
+    }
+
+    /**
+     * 工具行的可见文案（冒烟用）：一行一次调用，形如
+     * {@code 读取 a.java 文件 [完成] {完整路径}}，用 {@code / } 连接。
+     *
+     * <p>只数数量发现不了「文案取空了」：入参字段名猜错时行还在、只是空白，
+     * 所以冒烟要连文案一起打出来——「JSON 入参 → 一行人话」这条链路没有别的验证手段。
+     * 花括号里是折叠进 {@code title} 的详细信息（完整路径 / 完整命令），
+     * 一并打出来才能证明「行内只给文件名、详细路径确实还在」。
+     */
+    public String toolLineTexts() {
+        if (!pageLoaded) {
+            return "";
+        }
+        Object raw = engine.executeScript(
+                "Array.prototype.map.call(document.querySelectorAll('#log .tool-line'), function (l) {"
+                        + " var n = l.querySelector('.tool-line-name');"
+                        + " var t = l.querySelector('.tool-line-text');"
+                        + " var s = l.querySelector('.tool-line-status');"
+                        + " return (n ? n.textContent : '') + ' ' + (t ? t.textContent : '')"
+                        + " + ' [' + (s ? s.textContent : '') + ']'"
+                        + " + (t && t.title ? ' {' + t.title + '}' : ''); }).join(' / ')");
+        return raw instanceof String text ? text : "";
+    }
+
+    /**
+     * 点开第一行工具调用的详情再收起（冒烟用）：返回详情文本，点不开或收不回则返回空串。
+     *
+     * <p>点击展开是纯 JS 行为，没有 UI 测试框架可依赖：这里真的派发一次 {@code click}、
+     * 读回详情、再点回去，冒烟才能证明「点得开、内容有、收得回」。
+     */
+    public String toolDetailProbe() {
+        if (!pageLoaded) {
+            return "";
+        }
+        Object raw = engine.executeScript(
+                "(function () {"
+                        + " var line = document.querySelector('#log .tool-line');"
+                        + " if (!line) { return ''; }"
+                        + " line.click();"
+                        + " var open = line.nextElementSibling;"
+                        + " var text = open && open.classList.contains('tool-detail')"
+                        + "     ? open.textContent.replace(/\\s+/g, ' ').trim() : '';"
+                        + " line.click();"
+                        + " var next = line.nextElementSibling;"
+                        + " var closed = !(next && next.classList.contains('tool-detail'));"
+                        + " return text && closed ? text : '';"
+                        + "})()");
+        return raw instanceof String text ? text : "";
     }
 
     /** 未被并入卡片的结果标记数量（冒烟用）：正常路径应恒为 0。 */

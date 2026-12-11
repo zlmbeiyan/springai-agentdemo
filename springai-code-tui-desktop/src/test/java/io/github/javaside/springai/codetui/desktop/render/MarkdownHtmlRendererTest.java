@@ -17,6 +17,17 @@ class MarkdownHtmlRendererTest {
     }
 
     @Test
+    void rendersThinkingLineAsCollapsedDetails() {
+        String html = render("先看 <构建> 再动手", OutputLine.Kind.THINKING);
+
+        assertTrue(html.startsWith("<details"), "历史思考块必须是可折叠节点：" + html);
+        assertTrue(html.contains("class=\"reasoning-block done\""), "与实时块共用样式且已是终态：" + html);
+        assertTrue(html.contains("<summary>已思考</summary>"), "折叠后的标题：" + html);
+        assertFalse(html.contains("<构建>"), "思考正文同样要转义：" + html);
+        assertTrue(html.contains("&lt;构建&gt;"));
+    }
+
+    @Test
     void escapesHtmlInModelOutput() {
         String html = render("<script>alert(1)</script>", OutputLine.Kind.ASSISTANT);
 
@@ -152,6 +163,34 @@ class MarkdownHtmlRendererTest {
         assertEquals(1, countOf(html, "Glob"), "工具名只应出现一次（标题），正文不再重复：" + html);
         assertTrue(html.contains("**/*.md"), "入参必须保留：" + html);
         assertTrue(html.contains("running"), html);
+    }
+
+    @Test
+    void toolStartCardPrefersRawArgsOverTruncatedLineText() {
+        // 行文本里的入参已被 ConversationState.summarize 压到 80 显示列（末尾带 …）：
+        // 长路径的 Read 调用只剩半截，桌面按它取文件名会取空，所以必须用未截断的 raw。
+        String raw = "{\"filePath\":\"f:\\\\AI\\\\springai-agentdemo\\\\springai-code-tui-desktop\\\\src\\\\main"
+                + "\\\\java\\\\io\\\\github\\\\javaside\\\\ConversationView.java\"}";
+        String truncated = "⏺ Read  {\"filePath\":\"f:\\\\AI\\\\springai-agentdemo\\\\springai-code-tui-desktop\\\\src…";
+        OutputLine line = new OutputLine(truncated, OutputLine.Kind.TOOL_START, "Read", raw);
+
+        String html = MarkdownHtmlRenderer.toHtml(line);
+
+        assertTrue(html.contains("ConversationView.java"), "完整入参里的文件名必须进卡片：" + html);
+        assertFalse(html.contains("…"), "截断过的行文本不该再被当成入参：" + html);
+    }
+
+    @Test
+    void toolStartCardCapsHugeRawArgumentsButKeepsTargetFields() {
+        // Write 的入参带着整篇 content：卡片只用来取目标字段，整串塞进 JS 字面量是白花解析开销。
+        String content = "x".repeat(9000);
+        String raw = "{\"filePath\":\"f:\\\\a\\\\b.java\",\"content\":\"" + content + "\"}";
+        OutputLine line = new OutputLine("⏺ Write  {...}", OutputLine.Kind.TOOL_START, "Write", raw);
+
+        String html = MarkdownHtmlRenderer.toHtml(line);
+
+        assertTrue(html.contains("b.java"), "目标字段必须留在截断范围内：" + html.length());
+        assertFalse(html.contains(content), "整篇 content 不该进卡片");
     }
 
     @Test

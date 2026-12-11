@@ -302,6 +302,26 @@ class ConversationStateTest {
     }
 
     @Test
+    void toolStartCarriesRawArgumentsForEveryTool() {
+        // 桌面端按原始入参取「读取哪个文件 / 执行什么命令」，而行文本里的入参被 summarize
+        // 截断到 80 显示列（长路径只剩半截、文件名直接没了），所以 raw 不能再只给写文件工具。
+        ConversationState st = new ConversationState();
+        st.onTurnStarted(1L);
+        String args = "{\"filePath\":\"f:\\\\AI\\\\springai-agentdemo\\\\springai-code-tui-desktop\\\\src\\\\main"
+                + "\\\\java\\\\io\\\\github\\\\javaside\\\\ConversationView.java\"}";
+        st.onToolStarted(1L, "Read", args);
+
+        List<ConversationState.OutputLine> out = st.drainPending();
+        ConversationState.OutputLine start = out.stream()
+                .filter(o -> o.kind() == ConversationState.OutputLine.Kind.TOOL_START)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(args, start.raw(), "raw 必须是未截断的原始入参");
+        assertFalse(start.text().contains("ConversationView.java"),
+                "行文本仍按 80 显示列截断（长路径的文件名本来就进不去）：" + start.text());
+    }
+
+    @Test
     void isBusy_trueWhenTurnActive_orCompacting_elseFalse() {
         ConversationState s = new ConversationState();
         assertFalse(s.isBusy(), "初始空闲、未压缩：不忙");

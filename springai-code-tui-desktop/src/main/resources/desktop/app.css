@@ -271,6 +271,29 @@
     -fx-background-color: transparent;
 }
 
+/* 输入卡片里的「回车发送」开关：与旁边的圆按钮同一行，做成低调小字，别抢发送按钮的注意力 */
+.composer-toggle {
+    -fx-font-size: 11px;
+    -fx-text-fill: #667085;
+    -fx-cursor: hand;
+}
+
+.composer-toggle .box {
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-border-color: #d0d5dd;
+    -fx-background-color: #ffffff;
+}
+
+.composer-toggle:selected .mark {
+    -fx-background-color: #ffffff;
+}
+
+.composer-toggle:selected .box {
+    -fx-background-color: #4d6bfe;
+    -fx-border-color: #4d6bfe;
+}
+
 /* 输入框下方一行小字：说明内容由模型生成，避免用户把输出当权威信息 */
 .composer-hint {
     -fx-text-fill: #b0b6c0;

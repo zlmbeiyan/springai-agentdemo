@@ -86,7 +86,8 @@ class HistoryReplayTest {
         assertEquals(Kind.TOOL_START, out.get(1).kind());
         assertEquals("Grep", out.get(1).toolName());
         assertTrue(out.get(1).text().startsWith("⏺ Grep"), "工具调用紧凑标记：" + out.get(1).text());
-        assertEquals(null, out.get(1).raw(), "raw=null 不重绘 diff");
+        assertEquals("{\"pattern\":\"foo\"}", out.get(1).raw(),
+                "回放同样要带完整入参：桌面按它取「搜索什么」，行文本已被截断");
     }
 
     @Test

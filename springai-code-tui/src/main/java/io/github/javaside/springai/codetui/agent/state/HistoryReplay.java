@@ -78,8 +78,10 @@ final class HistoryReplay {
                     if (m instanceof AssistantMessage am && am.hasToolCalls()) {
                         for (AssistantMessage.ToolCall tc : am.getToolCalls()) {
                             String s = summarize(tc.arguments());
+                            // raw 给完整入参：行文本里的摘要是截断过的（80 显示列），桌面端按 raw
+                            // 取「读取哪个文件 / 搜索什么」，回放与实时才显示一致。
                             out.add(new OutputLine("⏺ " + tc.name() + (s.isEmpty() ? "" : "  " + s),
-                                    Kind.TOOL_START, tc.name(), null));          // raw=null → 单行摘要，不重绘 diff
+                                    Kind.TOOL_START, tc.name(), tc.arguments()));
                         }
                     }
                 }

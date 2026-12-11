@@ -34,6 +34,9 @@ public final class MarkdownHtmlRenderer {
 
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
 
+    /** 工具卡片里原始入参的保留上限：只用来取目标字段（路径 / 命令 / pattern），不需要整篇 content。 */
+    private static final int RAW_ARGS_LIMIT = 4000;
+
     private static final HtmlRenderer RENDERER = HtmlRenderer.builder()
             .extensions(EXTENSIONS)
             .escapeHtml(true)
@@ -50,7 +53,7 @@ public final class MarkdownHtmlRenderer {
         if (line == null) {
             return "";
         }
-        return toHtml(line.text(), line.kind(), line.toolName());
+        return toHtml(line.text(), line.kind(), line.toolName(), line.raw());
     }
 
     /**
@@ -60,22 +63,26 @@ public final class MarkdownHtmlRenderer {
      * 跨行，逐行渲染会散架（见 {@code AssistantBlocks}）。
      */
     public static String toHtml(String text, OutputLine.Kind kind) {
-        return toHtml(text, kind, null);
+        return toHtml(text, kind, null, null);
     }
 
-    private static String toHtml(String text, OutputLine.Kind kind, String toolName) {
+    private static String toHtml(String text, OutputLine.Kind kind, String toolName, String raw) {
         String body = text == null ? "" : text;
         return switch (kind) {
             // 用户消息按纯文本渲染（前端 white-space: pre-wrap）：用户输入的星号不该被当成强调
             case USER -> "<div class=\"msg user\">" + escape(body) + "</div>";
             case ASSISTANT -> "<div class=\"msg assistant\">" + markdown(body) + "</div>";
-            case TOOL_START -> toolCard(body, toolName);
+            case TOOL_START -> toolCard(body, toolName, raw);
             case TOOL_OK -> toolResult(body, toolName, true);
             case TOOL_FAIL -> toolResult(body, toolName, false);
             case TODO -> "<div class=\"todo\">" + escape(body) + "</div>";
             case ERROR -> "<div class=\"error\">" + escape(body) + "</div>";
             case INFO -> "<div class=\"info\">" + escape(body) + "</div>";
             case DIFF -> diff(body);
+            // 历史重放专用的思考块：默认收起，点开看全文。与实时块同一套 class，
+            // 区别只在它一进来就是「已思考」终态。
+            case THINKING -> "<details class=\"reasoning-block done\"><summary>已思考</summary>"
+                    + "<div class=\"reasoning-body\">" + escape(body) + "</div></details>";
             case SUBAGENT_START, SUBAGENT_TOOL, SUBAGENT_END ->
                     "<div class=\"subagent\">" + escape(body) + "</div>";
         };
@@ -84,12 +91,22 @@ public final class MarkdownHtmlRenderer {
     /**
      * 工具卡片：标题行（工具名 + 状态）+ 入参。
      *
-     * <p>入参先剥掉终端风格的前缀（{@code ⏺ Glob}）：标题行已经写了工具名，
-     * 正文再重复一遍只是噪音。
+     * <p><b>入参优先取 {@code raw}</b>：行文本里的摘要已被 {@code ConversationState.summarize}
+     * 截到 80 显示列（超长带 {@code …}），长路径的 {@code Read} 连文件名都进不去，
+     * 桌面按它取目标会取空。{@code raw} 是未截断的原始 JSON。
+     *
+     * <p>没有 {@code raw} 时（历史回放的老数据）回落到行文本，并剥掉终端风格的前缀
+     * （{@code ⏺ Glob}）：标题行已经写了工具名，正文再重复一遍只是噪音。
      */
-    private static String toolCard(String text, String toolName) {
+    private static String toolCard(String text, String toolName, String raw) {
         String name = toolName == null || toolName.isBlank() ? "工具" : toolName;
-        String args = stripStartPrefix(text, name);
+        String args = raw == null || raw.isBlank() ? stripStartPrefix(text, name) : raw.strip();
+        // 卡片只是个「取目标字段」的载体（前端读完就丢弃），Write 的 content 动辄几十 KB：
+        // 整串塞进 JS 字面量是白花解析开销。目标字段都在前几百字符内，截断后前端的
+        // 正则回退仍能抠到（JSON.parse 失败时走那条路，见 conversation.html 的 parseToolArgs）。
+        if (args.length() > RAW_ARGS_LIMIT) {
+            args = args.substring(0, RAW_ARGS_LIMIT) + "…";
+        }
         StringBuilder html = new StringBuilder("<div class=\"tool running\">")
                 .append("<div class=\"tool-head\"><span class=\"tool-name\">").append(escape(name))
                 .append("</span><span class=\"tool-status\">运行中</span></div>");

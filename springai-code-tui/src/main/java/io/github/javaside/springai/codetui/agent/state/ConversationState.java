@@ -75,11 +75,18 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      * @param text     供无差别显示/断言的文本
      * @param kind     语义类型
      * @param toolName 仅 {@code TOOL_START}：工具名（供 UI 判断是否渲染 diff）；其余为 null
-     * @param raw      仅 {@code TOOL_START}：工具原始 JSON 入参（供 UI 侧 {@link DiffRenderer} 渲染 diff）；其余为 null
+     * @param raw      仅 {@code TOOL_START}：未截断的原始 JSON 入参（UI 取目标字段；写文件工具另供
+     *                 {@link DiffRenderer} 渲染 diff）；其余为 null
      */
     public record OutputLine(String text, Kind kind, String toolName, String raw) {
+        /**
+         * 输出行类型。
+         *
+         * <p>{@link #THINKING} 只由桌面端的历史重放注入（思考过程不随会话消息落盘，
+         * 见桌面端 {@code ReasoningLog}），实时通道的思考走 {@link #reasoning()} 那条独立流。
+         */
         public enum Kind { USER, ASSISTANT, TOOL_START, TOOL_OK, TOOL_FAIL, TODO, ERROR, INFO,
-                           SUBAGENT_START, SUBAGENT_TOOL, SUBAGENT_END, DIFF }
+                           SUBAGENT_START, SUBAGENT_TOOL, SUBAGENT_END, DIFF, THINKING }
 
         /** 普通行（无工具元数据）。 */
         public OutputLine(String text, Kind kind) {
@@ -866,8 +873,9 @@ public final class ConversationState implements AgentListener, UiChangeSource {
             activeTool = toolName;
             activeToolSummary = summarize(toolInput);
             String line = "⏺ " + toolName + (activeToolSummary.isEmpty() ? "" : "  " + activeToolSummary);
-            // 文件写入工具（edit/write）额外携带原始 JSON 入参：渲染线程据此读原文件、生成带真实行号的 diff。
-            String raw = DiffRenderer.isFileWrite(toolName) ? toolInput : null;
+            // 原始 JSON 入参一律随行携带：行文本里的摘要已被 summarize 截到 80 显示列（长路径连文件名都进不去），
+            // 桌面端要靠 raw 取「读取哪个文件 / 执行什么命令」；写文件工具另由 DiffRenderer 用它生成 diff。
+            String raw = toolInput;
             pending.add(new OutputLine(line, OutputLine.Kind.TOOL_START, toolName, raw));
             change = changed(UiDirty.ALL);
         }
@@ -1200,6 +1208,12 @@ public final class ConversationState implements AgentListener, UiChangeSource {
             if (turnId != acceptingTurnId) return;
             flushStreaming();
             pending.add(new OutputLine("⚠ 出错：" + formatError(error), OutputLine.Kind.ERROR));
+            if (io.github.javaside.springai.codetui.agent.llm.ProviderErrors.fatal(error)) {
+                // 这类错误重试没用，但历史与未完成的计划都还在：明说「可以接着跑」，
+                // 否则用户看到红字就以为整段工作白做了。
+                pending.add(new OutputLine("进度已保留：修好上面的问题后发送「继续」即可接着跑。",
+                        OutputLine.Kind.INFO));
+            }
             activeTool = "";
             activeToolSummary = "";
             status = Status.IDLE;
@@ -1516,6 +1530,13 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      */
     static String formatError(Throwable error) {
         if (error == null) return "unknown";
+        // 服务商的致命错误翻成能照做的中文（免费额度用尽 / Key 无效 / 余额不足 / 模型不存在）；
+        // 可重试的错误保持原样，免得把「等会儿自己会好」说成「你得去改配置」
+        java.util.Optional<String> friendly =
+                io.github.javaside.springai.codetui.agent.llm.ProviderErrors.friendly(error);
+        if (friendly.isPresent()) {
+            return friendly.get();
+        }
         for (Throwable t = error; t != null; t = t.getCause()) {
             String msg = t.getMessage();
             if (msg != null && !msg.isBlank()) return msg;

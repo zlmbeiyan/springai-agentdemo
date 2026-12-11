@@ -1,6 +1,7 @@
 package io.github.javaside.springai.codetui.desktop;
 
 import io.github.javaside.springai.codetui.agent.session.SessionIds;
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.SessionSidebar;
@@ -111,6 +112,9 @@ public final class DesktopLauncher extends Application {
 
         // 装配放后台：会起 HTTP client 与 MCP 子进程，在 FX 线程做会让窗口白屏数秒
         Path projectRoot = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+        // 先迁移再扫列表：assemble 是异步的，侧栏刷新是即时的，等装配里的迁移跑完，
+        // 首帧的会话列表就已经是空的了（用户会以为历史丢了）。
+        CodeTuiHome.ensureProjectState(projectRoot);
         String sessionId = SessionIds.newId();
         sidebar.refresh(projectRoot, sessionId);
         // 无 key 的提示只由装配失败那条出（DesktopController.assembleAsync → 输入区上方的引导条）：
@@ -133,10 +137,13 @@ public final class DesktopLauncher extends Application {
                 System.err.println("[smoke] 渲染块数=" + conversation.renderedBlocks()
                         + " 已装配=" + controller.isAssembled()
                         + " 未配key提示=" + composer.isKeyHintVisible()
+                        + " 回车发送=" + composer.isEnterToSend()
                         + " 交互按钮=" + conversation.actionButtons()
                         + " 表格=" + conversation.renderedTables()
                         + " 有内容代码块=" + conversation.filledCodeBlocks()
-                        + " 工具卡=" + conversation.toolCards()
+                        + " 工具行=" + conversation.toolCards()
+                        + " 工具行文案=" + conversation.toolLineTexts()
+                        + " 工具行详情=" + conversation.toolDetailProbe()
                         + " 孤立结果=" + conversation.orphanToolResults());
                 controller.shutdown();
                 Platform.exit();
@@ -173,7 +180,7 @@ public final class DesktopLauncher extends Application {
 
     /**
      * {@code --smoke} 的样例内容：每种 {@link OutputLine.Kind} 各来一条，
-     * 让冒烟覆盖「纯文本 / Markdown / 代码块 / 表格 / diff / 工具卡片」全部渲染分支。
+     * 让冒烟覆盖「纯文本 / Markdown / 代码块 / 表格 / diff / 工具分组」全部渲染分支。
      * 只在冒烟路径调用，正常启动不会出现这些假数据。
      */
     private static void seedSmokeContent(ConversationView view) {
@@ -196,15 +203,30 @@ public final class DesktopLauncher extends Application {
                 new OutputLine("| 1 | 2 |", OutputLine.Kind.ASSISTANT)));
         view.append(new OutputLine("+added line", OutputLine.Kind.DIFF));
         view.append(new OutputLine("-removed line", OutputLine.Kind.DIFF));
-        // 一次工具调用在事件流里是两条：开始 + 结束。桌面视图必须合成一张卡，
-        // 所以这里按真实顺序灌，冒烟才有东西可断言（见 orphanToolResults）。
+        // 一次工具调用在事件流里是两条：开始 + 结束。桌面视图必须合成**一行**，
+        // 所以这里按真实顺序灌四次调用：连着调用要落进同一个分组，每条结果各改自己那一行，
+        // 冒烟才有东西可断言（见 toolCards / orphanToolResults）。
+        // 入参照真实形状写：行文本是 summarize 过的（Read 那条故意截断），完整 JSON 在 raw 里——
+        // 桌面按 raw 取「读取哪个文件 / 执行什么命令」，取不到就是一堆空行。
+        String readArgs = "{\"filePath\":\"f:\\\\AI\\\\springai-agentdemo\\\\springai-code-tui-desktop\\\\src\\\\main"
+                + "\\\\java\\\\io\\\\github\\\\javaside\\\\springai\\\\codetui\\\\desktop\\\\view\\\\ConversationView.java\"}";
+        view.append(new OutputLine("⏺ Read  {\"filePath\":\"f:\\\\AI\\\\springai-agentdemo\\\\springai-code-tui-desktop\\\\src…",
+                OutputLine.Kind.TOOL_START, "Read", readArgs));
+        view.append(new OutputLine("  ⎿ Read ✓", OutputLine.Kind.TOOL_OK));
         view.append(new OutputLine("⏺ Glob  {\"pattern\":\"**/*.md\"}", OutputLine.Kind.TOOL_START,
-                "Glob", null));
+                "Glob", "{\"pattern\":\"**/*.md\"}"));
         view.append(new OutputLine("  ⎿ Glob ✓", OutputLine.Kind.TOOL_OK));
+        view.append(new OutputLine("⏺ Bash  {\"command\":\"mvn -pl springai-code-tui test\"}",
+                OutputLine.Kind.TOOL_START, "Bash", "{\"command\":\"mvn -pl springai-code-tui test\"}"));
+        view.append(new OutputLine("  ⎿ Bash ✓", OutputLine.Kind.TOOL_OK));
+        view.append(new OutputLine("⏺ Grep  {\"pattern\":\"TODO\",\"path\":\"docs/superpowers\"}",
+                OutputLine.Kind.TOOL_START, "Grep",
+                "{\"pattern\":\"TODO\",\"path\":\"docs/superpowers\"}"));
+        view.append(new OutputLine("  ⎿ Grep ✗", OutputLine.Kind.TOOL_FAIL));
         view.append(new OutputLine("系统提示一行", OutputLine.Kind.INFO));
-        // 思考块是独立 DOM 节点（不在 #log 里），一并冒烟覆盖：否则只有正文分支被测到，
+        // 思考块也是对话流内的节点（本回合第一条），一并冒烟覆盖：否则只有正文分支被测到，
         // JS 里一个拼写错误要到真机流式时才暴露。
-        view.updateReasoning("（冒烟）先确认构建通过，再动手改。");
+        view.appendReasoning("（冒烟）先确认构建通过，再动手改。");
         view.finishReasoning();
     }
 

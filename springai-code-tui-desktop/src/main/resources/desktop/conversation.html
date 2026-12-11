@@ -41,7 +41,7 @@
 
   /* 空状态：给出可做的事，而不是一片白 */
   #log:empty::before {
-    content: "问我任何关于这个仓库的问题：读代码、改实现、跑测试。\nCtrl+Enter 发送，Enter 换行。";
+    content: "问我任何关于这个仓库的问题：读代码、改实现、跑测试。\nEnter 发送，Shift+Enter 换行（取消输入框下方的「回车发送」即改为 Ctrl+Enter 发送）。";
     display: block; white-space: pre-wrap;
     color: var(--fg-dim); font-size: 13px; line-height: 2;
     padding: 18vh 0 0 0; text-align: center;
@@ -64,8 +64,9 @@
   /* 消息级操作行已移除：每条消息挂一个「复制」在长对话里只剩噪音，
      复制入口统一收到代码块标题条上（真正常被复制的是代码）。 */
 
-  /* 工具调用：一张卡 = 一次调用（标题行 + 入参）。不再用 details：
-     JavaFX WebView 里展开态不可靠，且「运行中 → 完成」要靠 JS 改卡片状态。 */
+  /* 工具卡片是**中间形态**：MarkdownHtmlRenderer 产出「标题行 + 入参」的一张卡，
+     appendEvent 立刻把它折成下面 .tool-group 里的一行。样式留着是为了渲染器那份 HTML
+     单独可读（纯函数有单测，改它得连测试一起动，没必要）。 */
   .tool {
     margin: 10px 0; padding: 8px 12px;
     background: var(--bg-soft); border-radius: 10px;
@@ -86,8 +87,8 @@
     overflow: auto; max-height: 320px;
     white-space: pre-wrap; font-size: 12px; line-height: 1.6;
   }
-  /* 工具结果标记：正常情况下由 JS 并入上一张卡片后移除；
-     找不到对应卡片（清屏、重放错位）时作为独立一行显示，信息不丢。 */
+  /* 工具结果标记：正常情况下由 JS 并进分组里最后一条运行中的行后移除；
+     找不到待收尾的行（清屏、重放错位）时作为独立一行显示，信息不丢。 */
   .tool-result { font-size: 12px; color: var(--fg-dim); margin: 6px 0 6px 4px; }
   .tool-result.ok { color: #1a7f37; }
   .tool-result.fail { color: #cf222e; }
@@ -173,20 +174,23 @@
     color: var(--fg-soft);
   }
 
-  /* 思考过程：默认收起的浅灰块。流式时自动展开，回合结束后标题改「已思考」并收起 */
-  #reasoning { max-width: 720px; margin: 0 auto; padding: 0 24px 4px 24px; }
-  #reasoning[hidden] { display: none; }
-  #reasoning summary {
-    cursor: pointer; color: var(--fg-dim); font-size: 12px;
-    user-select: none; padding: 4px 0; list-style: none;
+  /* 思考过程：对话流内的可折叠块（不再是页面底部的全局单例）。
+     位置由插入时机决定——本回合第一个 token 到达时就追加，所以它天然排在本轮内容之前。 */
+  .reasoning-block {
+    margin: 4px 0 12px 0; padding-left: 10px;
+    border-left: 3px solid #f0e4c3;
   }
-  #reasoning summary::-webkit-details-marker { display: none; }
-  #reasoning summary::before {
+  .reasoning-block summary {
+    cursor: pointer; color: var(--fg-dim); font-size: 12px;
+    user-select: none; padding: 2px 0; list-style: none;
+  }
+  .reasoning-block summary::-webkit-details-marker { display: none; }
+  .reasoning-block summary::before {
     content: ""; display: inline-block; width: 6px; height: 6px;
     border-radius: 3px; background: #d4a72c; margin-right: 6px; vertical-align: 1px;
     animation: pulse 1.4s ease-in-out infinite;
   }
-  #reasoning.done summary::before { animation: none; background: #c2c8d0; }
+  .reasoning-block.done summary::before { animation: none; background: #c2c8d0; }
   .reasoning-body {
     margin: 4px 0 6px 0; padding: 10px 12px;
     background: var(--bg-soft); border: 1px solid var(--line-soft); border-radius: 10px;
@@ -195,11 +199,103 @@
     max-height: 300px; overflow-y: auto;
   }
 
-  /* 生成中：末尾闪烁光标，明确「还在写」而不是卡住 */
+  /* 审批 / 提问 / 计划：对话流内的卡片，取代原来的模态弹窗。
+     卡片留在历史里，答完收成一行结论——事后回看能知道自己批过什么。 */
+  .modal {
+    margin: 12px 0; padding: 12px 14px;
+    border: 1px solid #dbe1ea; border-radius: 12px; background: #fbfcfe;
+  }
+  .modal.resolved { background: var(--bg-soft); border-color: var(--line); }
+  .modal-head { font-weight: 600; font-size: 13px; color: #101828; margin-bottom: 6px; }
+  .modal-sub { font-size: 12.5px; color: var(--fg-soft); margin-bottom: 6px; }
+  .modal-body {
+    background: #fff; border: 1px solid var(--line-soft); border-radius: 8px;
+    padding: 8px 10px; margin: 8px 0; font-size: 12.5px; line-height: 1.6;
+    max-height: 220px; overflow: auto; white-space: pre-wrap;
+  }
+  .modal-body.plan { max-height: 340px; }
+  .modal-feedback {
+    width: 100%; box-sizing: border-box; margin: 8px 0; padding: 6px 8px;
+    border: 1px solid var(--line); border-radius: 8px;
+    font: inherit; font-size: 12.5px; color: var(--fg);
+  }
+  .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .mbtn {
+    font: inherit; font-size: 12.5px; line-height: 1.2;
+    padding: 5px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--fg);
+  }
+  .mbtn:hover { background: var(--bg-soft); }
+  .mbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mbtn.danger { color: #cf222e; border-color: #f2c6c2; }
+  .mbtn.ghost { color: var(--fg-dim); }
+  .modal-rule { margin-top: 8px; font-size: 12px; color: var(--fg-dim); }
+  .modal-rule summary { cursor: pointer; user-select: none; }
+  .modal-rule code { display: block; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
+
+  /* 连续工具调用合并成一组：默认收起，只留一行摘要；展开后每行「工具 + 文件名」。 */
+  .tool-group {
+    margin: 10px 0; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--bg-soft);
+  }
+  .tool-group > summary {
+    cursor: pointer; font-size: 12.5px; color: var(--fg-soft);
+    padding: 7px 12px; user-select: none; list-style: none;
+  }
+  .tool-group > summary::-webkit-details-marker { display: none; }
+  .tool-group > summary::before { content: "▸ "; color: var(--fg-dim); }
+  .tool-group[open] > summary::before { content: "▾ "; }
+  .tool-group-body { padding: 2px 12px 8px 12px; }
+  .tool-line {
+    display: flex; gap: 8px; align-items: baseline; font-size: 12.5px;
+    padding: 4px 0; border-top: 1px dashed var(--line-soft);
+    cursor: pointer; border-radius: 6px;
+  }
+  /* 点一行摊开这一行的具体入参（见 .tool-detail）；悬停/展开给个底色，提示「这行能点」 */
+  .tool-line:hover, .tool-line.open { background: #ffffff; }
+  .tool-detail {
+    margin: 2px 0 6px 0; padding: 6px 10px;
+    background: #ffffff; border: 1px solid var(--line-soft); border-radius: 8px;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; line-height: 1.6;
+    color: var(--fg-soft); white-space: pre-wrap; word-wrap: break-word;
+    max-height: 260px; overflow: auto;
+  }
+  .tool-line-name { color: var(--link); font-weight: 600; flex: none; }
+  /* 目标列是文件名 / 命令 / pattern：用等宽字体，整组读起来就是一个代码块窗口 */
+  .tool-line-text {
+    color: var(--fg-soft); flex: 1; min-width: 0;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tool-line-status { color: var(--fg-dim); font-size: 11px; flex: none; }
+  .tool-line.ok .tool-line-status { color: #1a7f37; }
+  .tool-line.fail .tool-line-status { color: #cf222e; }
+  .tool-line.running .tool-line-status { color: #9a6700; }
+  .modal-hint { font-size: 12px; color: var(--fg-dim); margin-top: 8px; }
+  .modal-hint.warn { color: #9a6700; }
+  .modal-done { font-size: 12.5px; color: var(--fg-soft); }
+
+  /* 提问卡片：一个 .q = 一个问题；.opt 单选组里点一个换一个，多选组里点一个切一个 */
+  .q { margin: 10px 0; }
+  .q-chip {
+    display: inline-block; font-size: 11px; color: #2f45b5; background: #eef2ff;
+    border-radius: 6px; padding: 1px 6px; margin-bottom: 4px;
+  }
+  .q-title { font-size: 13px; margin-bottom: 6px; }
+  .opt {
+    display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px;
+    padding: 7px 10px; margin: 6px 0; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--fg);
+  }
+  .opt:hover { background: var(--bg-soft); }
+  .opt.sel { border-color: var(--accent); background: #eef2ff; color: #2f45b5; }
+
+  /* 生成中：Markdown 已渲染成块元素，故这里不能保留 pre-wrap（源码换行会变成多余空白） */
   #streaming {
     max-width: 720px; margin: 0 auto; padding: 0 24px 8px 24px;
-    white-space: pre-wrap; word-wrap: break-word; color: var(--fg);
+    word-wrap: break-word; color: var(--fg);
   }
+  #streaming .msg { margin: 0; }
   #streaming:empty { display: none; }
   #streaming::after {
     content: ""; display: inline-block; width: 7px; height: 15px;
@@ -225,10 +321,6 @@
 </head>
 <body>
 <div id="log"></div>
-<details id="reasoning" hidden>
-  <summary id="reasoning-head">思考中…</summary>
-  <div id="reasoning-body" class="reasoning-body"></div>
-</details>
 <div id="streaming"></div>
 <button id="to-bottom" title="回到最新">↓</button>
 <script>
@@ -246,7 +338,12 @@
     holder.innerHTML = html;
     if (mergeToolResult(holder)) {
       scrollToBottom();
-      return;                       // 已并入上一张卡片，不再单独占一块
+      return;                       // 已并入上一次调用的那一行，不再单独占一块
+    }
+    if (appendToolCall(holder)) {
+      lastAssistant = null;         // 工具调用打断了助手段落
+      scrollToBottom();
+      return;                       // 折成一行进了工具分组，不再占一整块
     }
     enhance(holder);
     // 不要留包装节点：合并工具结果时要靠 #log 的直接子元素定位上一张卡片，
@@ -277,29 +374,254 @@
     scrollToBottom();
   }
 
-  // 一次工具调用在事件流里是两条（开始 / 结束）。结束行不带工具名，单独成卡会让每次调用
-  // 在对话里出现两张卡、其中一张标题是「tool」——这里把它并进上一张卡的状态行。
+  // 工具调用折成「一行一次」塞进当前分组：一轮里十几次调用各占一张卡会把对话刷屏，
+  // 而回看时真正想知道的只是「调了哪些工具、成没成」。
+  // 分组边界直接取 #log 的直接子元素：中间插进任何别的块，lastElementChild 就不再是分组，
+  // 下一次调用自然另起一组——不需要额外维护「当前分组」状态，清屏也不必复位。
+  function appendToolCall(holder) {
+    var card = holder.firstElementChild;
+    if (!card || !card.classList.contains('tool')) {
+      return false;
+    }
+    var log = document.getElementById('log');
+    var group = log.lastElementChild;
+    if (!group || !group.classList.contains('tool-group')) {
+      group = document.createElement('details');
+      group.className = 'tool-group';
+      group.innerHTML = '<summary></summary><div class="tool-group-body"></div>';
+      log.appendChild(group);
+    }
+    var nameNode = card.querySelector('.tool-name');
+    var argsNode = card.querySelector('.tool-args');
+    var toolName = nameNode ? nameNode.textContent : '工具';
+    var rawArgs = argsNode ? argsNode.textContent.replace(/\s+/g, ' ').trim() : '';
+    var parsedArgs = parseToolArgs(rawArgs);
+    var action = toolAction(toolName, parsedArgs);
+
+    var line = document.createElement('div');
+    line.className = 'tool-line running';
+    var nameEl = document.createElement('span');
+    nameEl.className = 'tool-line-name';
+    nameEl.textContent = action.label;
+    var textEl = document.createElement('span');
+    textEl.className = 'tool-line-text';
+    textEl.textContent = action.text;
+    // 行内只说「做了什么」：完整路径 / 完整命令折叠进 title，悬停才展开；
+    // 原始 JSON 入参不落到任何可见位置（连提示里也不放）。
+    textEl.title = action.detail || action.text;
+    var statusEl = document.createElement('span');
+    statusEl.className = 'tool-line-status';
+    statusEl.textContent = '运行中';
+    line.appendChild(nameEl);
+    line.appendChild(textEl);
+    line.appendChild(statusEl);
+    // 点击展开「具体信息」要用的原始数据：挂在元素上，省得回头再从 DOM 文本里反解
+    line.__toolName = toolName;
+    line.__args = parsedArgs;
+    group.querySelector('.tool-group-body').appendChild(line);
+    updateToolGroup(group);
+    return true;
+  }
+
+  // 点一行工具调用：在它下面摊开这次调用的具体入参（逐字段「键: 值」），再点收起。
+  // 分组自身的展开由 <details> 负责，这里只管行内详情。
+  function toggleToolDetail(line) {
+    var detail = line.nextElementSibling;
+    if (detail && detail.classList.contains('tool-detail')) {
+      detail.parentNode.removeChild(detail);
+      line.classList.remove('open');
+      return;
+    }
+    detail = document.createElement('pre');
+    detail.className = 'tool-detail';
+    detail.textContent = toolDetailText(line);
+    line.parentNode.insertBefore(detail, line.nextSibling);
+    line.classList.add('open');
+  }
+
+  // 详情正文：工具名 + 每个入参一行「键: 值」。不还原成 JSON——花括号与引号是纯噪音，
+  // 值本身（路径 / 命令 / pattern / 内容）才是要点。
+  function toolDetailText(line) {
+    var args = line.__args;
+    var parts = [line.__toolName || '工具'];
+    if (args) {
+      for (var key in args) {
+        var value = args[key];
+        if (value === null || value === undefined || value === '') {
+          continue;
+        }
+        parts.push(key + ': ' + argText(value));
+      }
+    }
+    return parts.join('\n');
+  }
+
+  function argText(value) {
+    if (typeof value === 'string') {
+      return value.length > 1200 ? value.slice(0, 1200) + '…' : value;
+    }
+    if (value instanceof Array) {
+      return value.length + ' 项';
+    }
+    if (typeof value === 'object') {
+      return JSON.stringify(value);
+    }
+    return String(value);
+  }
+
+  // 一次调用「一行人话」：左边动作（读取 / 执行 / 搜索…），右边目标（文件名 / 命令 / 搜索词）。
+  // 原始 JSON 入参一律不上屏——模型给的 key 名对人没有意义，整串 JSON 更是纯噪音。
+  // detail 是「折叠起来的详细信息」（完整路径 / 完整命令），只进 title，悬停才展开。
+  function toolAction(toolName, args) {
+    var name = (toolName || '').toLowerCase();
+    var path = argOf(args, ['filePath', 'file_path', 'path']);
+    var file = baseName(path);
+    if (name === 'read') return { label: '读取', text: file ? file + ' 文件' : '', detail: path };
+    if (name === 'write') return { label: '写入', text: file, detail: path };
+    if (name === 'edit' || name === 'multiedit') return { label: '修改', text: file, detail: path };
+    if (name === 'bash') {
+      var command = argOf(args, ['command']);
+      return { label: '执行', text: command, detail: command };
+    }
+    if (name === 'bashoutput') return { label: '读取输出', text: argOf(args, ['bash_id']) };
+    if (name === 'killshell') return { label: '结束进程', text: argOf(args, ['bash_id']) };
+    if (name === 'glob') return { label: '查找', text: argOf(args, ['pattern']) };
+    if (name === 'grep') {
+      var pattern = argOf(args, ['pattern']);
+      var where = baseName(argOf(args, ['path']));
+      var fullPath = argOf(args, ['path']);
+      return {
+        label: '搜索',
+        text: pattern && where ? pattern + '（' + where + '）' : pattern,
+        detail: pattern && fullPath ? pattern + '（' + fullPath + '）' : pattern
+      };
+    }
+    if (name === 'webfetch') return { label: '抓取', text: argOf(args, ['url']) };
+    if (name === 'todowrite') {
+      return { label: '更新待办', text: args && args.todos instanceof Array ? args.todos.length + ' 项' : '' };
+    }
+    if (name === 'task' || name === 'paralleltasks') {
+      return { label: '委派', text: argOf(args, ['description', 'prompt']) };
+    }
+    if (name === 'skill') return { label: '调用技能', text: argOf(args, ['name', 'skill']) };
+    if (name === 'exitplanmode') return { label: '提交计划', text: '' };
+    if (/websearch$/.test(name)) return { label: '搜索网页', text: argOf(args, ['query']) };
+    if (name.indexOf('memory') === 0) return { label: '记忆', text: argOf(args, ['path', 'oldPath']) };
+    // 未知工具（含全部 MCP）：动作名就用工具本身，目标取第一个像「目标」的字符串值；
+    // 取不到就留空，也不回退成整串 JSON。
+    return { label: toolName || '工具', text: firstStringValue(args) };
+  }
+
+  // 只留文件名，目录折叠进 title（Windows 路径先统一成正斜杠再取尾段）
+  function baseName(path) {
+    var text = (path || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!text) {
+      return '';
+    }
+    var cut = text.lastIndexOf('/');
+    return cut >= 0 ? text.slice(cut + 1) : text;
+  }
+
+  function argOf(args, keys) {
+    if (!args) {
+      return '';
+    }
+    for (var i = 0; i < keys.length; i++) {
+      var value = args[keys[i]];
+      if (typeof value === 'string' && value) {
+        return value;
+      }
+    }
+    return '';
+  }
+
+  var TARGET_KEYS = ['filePath', 'file_path', 'path', 'url', 'query', 'command', 'pattern',
+    'name', 'description', 'prompt'];
+
+  function firstStringValue(args) {
+    if (!args) {
+      return '';
+    }
+    var known = argOf(args, TARGET_KEYS);
+    if (known) {
+      return known;
+    }
+    for (var key in args) {
+      if (typeof args[key] === 'string' && args[key]) {
+        return args[key];
+      }
+    }
+    return '';
+  }
+
+  // 入参在 Java 侧已被 summarize 压成一行、超过 80 列还会截断（ConversationState.summarize），
+  // 所以 JSON.parse 失败是常态：退回逐字段抠 "key": "value"，抠不到的字段就当没有。
+  function parseToolArgs(raw) {
+    var text = (raw || '').trim();
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      var out = {};
+      var pattern = /"([A-Za-z_][A-Za-z0-9_]*)":\s*"((?:[^"\\]|\\.)*)"/g;
+      var match;
+      while ((match = pattern.exec(text)) !== null) {
+        try {
+          out[match[1]] = JSON.parse('"' + match[2] + '"');
+        } catch (e2) {
+          out[match[1]] = match[2];
+        }
+      }
+      return out;
+    }
+  }
+
+  // 摘要行是分组收起时唯一可见的一行，数量与运行态必须跟着每次调用/结果一起更新。
+  function updateToolGroup(group) {
+    var total = group.querySelectorAll('.tool-line').length;
+    var running = group.querySelectorAll('.tool-line.running').length;
+    var head = group.querySelector('summary');
+    if (head) {
+      head.textContent = '工具调用 ×' + total + (running ? ' · 运行中' : '');
+    }
+  }
+
+  // 一次工具调用在事件流里是两条（开始 / 结束）。结束行不带工具名，单独成行会让每次调用
+  // 出现两行、其中一行名字是「工具」——这里把它并进当前分组里最后一条运行中的行。
+  // 找不到待收尾的行（清屏、重放错位）时返回 false，由调用方当作独立一行插入：信息不丢。
   function mergeToolResult(holder) {
     var marker = holder.firstElementChild;
     if (!marker || !marker.classList.contains('tool-result')) {
       return false;
     }
-    var card = document.getElementById('log').lastElementChild;
-    if (!card || !card.classList.contains('tool')) {
+    var group = document.getElementById('log').lastElementChild;
+    if (!group || !group.classList.contains('tool-group')) {
+      return false;
+    }
+    var running = group.querySelectorAll('.tool-line.running');
+    var line = running.length ? running[running.length - 1] : null;
+    if (!line) {
       return false;
     }
     var ok = marker.classList.contains('ok');
-    card.classList.remove('running');
-    card.classList.add(ok ? 'ok' : 'fail');
-    var status = card.querySelector('.tool-status');
+    line.classList.remove('running');
+    line.classList.add(ok ? 'ok' : 'fail');
+    var status = line.querySelector('.tool-line-status');
     if (status) {
       status.textContent = ok ? '完成' : '失败';
     }
+    updateToolGroup(group);
     return true;
   }
 
-  function updateStreaming(text) {
-    document.getElementById('streaming').textContent = text;
+  // 生成中区域：Java 侧已经把累积文本渲染成 HTML（Markdown），这里只换 DOM。
+  // 用 innerHTML 而不是 textContent：边收边渲染，避免整段回复期间满屏 Markdown 源码。
+  function updateStreamingHtml(html) {
+    var box = document.getElementById('streaming');
+    box.innerHTML = html;
+    enhance(box);
     scrollToBottom();
   }
 
@@ -309,38 +631,107 @@
     document.getElementById('streaming').textContent = '';
   }
 
-  // 思考过程：传累计全文，覆盖写。首次出现时自动展开；用户手动收起后不再强行展开。
-  function updateReasoning(text) {
-    var box = document.getElementById('reasoning');
-    document.getElementById('reasoning-body').textContent = text;
-    box.classList.remove('done');
-    if (box.hidden) {
-      box.hidden = false;
-      box.open = true;
+  /* ---------- 思考过程（对话流内的块） ---------- */
+
+  // 当前这一段的思考块；finishReasoning 之后置空，下一段思考会另起一块。
+  var reasoningBlock = null;
+
+  // 追加增量（不是整段覆盖）：同一回合多段思考之间被工具调用隔开，各自成块才读得懂。
+  function appendReasoning(delta) {
+    if (!reasoningBlock || !reasoningBlock.parentNode) {
+      var details = document.createElement('details');
+      details.className = 'reasoning-block';
+      details.open = true;
+      details.innerHTML = '<summary>思考中…</summary><div class="reasoning-body"></div>';
+      document.getElementById('log').appendChild(details);
+      lastAssistant = null;          // 思考块打断了助手段落
+      reasoningBlock = details;
+    }
+    var body = reasoningBlock.querySelector('.reasoning-body');
+    body.textContent += delta;
+    scrollToBottom();
+  }
+
+  // 思考结束（正文开始 / 工具开始 / 回合结束）：收起并改标题，内容保留供回看。
+  function finishReasoning() {
+    if (!reasoningBlock) {
+      return;
+    }
+    var head = reasoningBlock.querySelector('summary');
+    if (head) {
+      head.textContent = '已思考';
+    }
+    reasoningBlock.classList.add('done');
+    reasoningBlock.open = false;
+    reasoningBlock = null;
+  }
+
+  /* ---------- 内联卡片（审批 / 提问 / 计划） ---------- */
+
+  // 动作队列：JS 只往数组里压，Java 在 AnimationTimer 帧里取走。
+  // 不用 JSObject 回调是刻意的——那要 Java 对象暴露给 JS 引擎，多一层反射假设。
+  var modalActions = [];
+  window.__modalActions = modalActions;
+
+  function queueAction(id, action, payload) {
+    modalActions.push(id + '|' + action + '|' + encodeURIComponent(payload || ''));
+  }
+
+  function appendModal(html) {
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    var node = holder.firstElementChild;
+    if (!node) {
+      return;
+    }
+    document.getElementById('log').appendChild(node);
+    lastAssistant = null;
+    scrollToBottom();
+  }
+
+  // 答完把按钮区换成结论：卡片留在历史里，但不再接受点击。
+  function resolveModal(id, summary) {
+    var card = document.querySelector('.modal[data-modal-id="' + id + '"]');
+    if (!card) {
+      return;
+    }
+    card.classList.add('resolved');
+    var actions = card.querySelector('.modal-actions');
+    if (actions) {
+      actions.innerHTML = '';
+      var done = document.createElement('div');
+      done.className = 'modal-done';
+      done.textContent = summary;
+      actions.appendChild(done);
+    }
+    var hint = card.querySelector('.modal-hint');
+    if (hint) {
+      hint.remove();                 // 结论已出，规则提示没有意义
     }
     scrollToBottom();
   }
 
-  function finishReasoning() {
-    var box = document.getElementById('reasoning');
-    if (box.hidden) {
-      return;
+  function collectAnswers(card) {
+    var groups = card.querySelectorAll('.q');
+    var parts = [];
+    for (var i = 0; i < groups.length; i++) {
+      var picked = [];
+      var selected = groups[i].querySelectorAll('.opt.sel');
+      for (var j = 0; j < selected.length; j++) {
+        picked.push(selected[j].getAttribute('data-value'));
+      }
+      // 值单独编码：答案里的 , & = 不能把结构撑坏（Java 侧逐值解码）
+      parts.push(i + '=' + encodeURIComponent(picked.join(',')));
     }
-    document.getElementById('reasoning-head').textContent = '已思考';
-    box.classList.add('done');
-    box.open = false;
+    return parts.join('&');
   }
 
   function clearAll() {
     document.getElementById('log').innerHTML = '';
     lastAssistant = null;
+    reasoningBlock = null;
+    modalActions.length = 0;
     document.getElementById('streaming').textContent = '';
-    var box = document.getElementById('reasoning');
-    document.getElementById('reasoning-body').textContent = '';
-    document.getElementById('reasoning-head').textContent = '思考中…';
-    box.classList.remove('done');
-    box.open = false;
-    box.hidden = true;
     autoFollow = true;
     updateToBottom();
   }
@@ -420,6 +811,79 @@
       btn.classList.remove('done');
     }, 1200);
   }
+
+  /* ---------- 卡片交互 ---------- */
+
+  function closestClass(node, cls) {
+    while (node && node.nodeType === 1) {
+      if (node.classList && node.classList.contains(cls)) {
+        return node;
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  // 点工具行展开/收起该次调用的具体信息。走事件委托：行是动态生成的，
+  // 而且清屏/重放会整片换掉 DOM，逐个绑定必然留下悬空监听。
+  document.addEventListener('click', function (event) {
+    var line = closestClass(event.target, 'tool-line');
+    if (line) {
+      toggleToolDetail(line);
+    }
+  });
+
+  // 卡片按钮一律走事件委托：卡片是整段 innerHTML 插进来的，逐个 addEventListener 既啰嗦，
+  // 又会在 resolveModal 换掉按钮区之后留下悬空监听。
+  document.addEventListener('click', function (event) {
+    var node = event.target;
+    while (node && node.tagName !== 'BUTTON') {
+      node = node.parentNode;
+    }
+    if (!node) {
+      return;
+    }
+    var card = closestClass(node, 'modal');
+    if (!card) {
+      return;
+    }
+    var id = card.getAttribute('data-modal-id');
+
+    if (node.classList.contains('opt')) {
+      var group = closestClass(node, 'q');
+      if (!group) {
+        return;
+      }
+      if (group.getAttribute('data-multi') === 'true') {
+        node.classList.toggle('sel');
+      } else {
+        var others = group.querySelectorAll('.opt');
+        for (var i = 0; i < others.length; i++) {
+          others[i].classList.remove('sel');
+        }
+        node.classList.add('sel');
+      }
+      return;
+    }
+
+    var action = node.getAttribute('data-action');
+    if (!action) {
+      return;
+    }
+    var payload = '';
+    if (action === 'submit') {
+      payload = collectAnswers(card);
+    } else if (action === 'keep_planning') {
+      var feedback = card.querySelector('.modal-feedback');
+      payload = feedback ? feedback.value : '';
+    }
+    queueAction(id, action, payload);
+    // 先禁用按钮防连点；真正的收尾（换结论文案）由 Java 应答后调 resolveModal 完成
+    var buttons = card.querySelectorAll('.mbtn');
+    for (var k = 0; k < buttons.length; k++) {
+      buttons[k].disabled = true;
+    }
+  });
 
   /* ---------- 滚动跟随 ---------- */
 

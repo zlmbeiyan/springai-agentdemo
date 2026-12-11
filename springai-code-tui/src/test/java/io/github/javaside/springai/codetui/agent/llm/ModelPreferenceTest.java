@@ -256,35 +256,38 @@ class ModelPreferenceTest {
     }
 
     @Test
-    @DisplayName(".codetui/ 不存在时 write 会把目录建出来")
-    void writeCreatesCodetuiDirectory(@TempDir Path root) {
-        assertFalse(Files.exists(root.resolve(".codetui")), "前提：目录本来不存在");
+    @DisplayName("偏好写在用户目录：建出 ~/.codetui，绝不在项目根下建目录")
+    void writeCreatesHomeDirectoryNotProjectDir(@TempDir Path root) {
+        Path file = ModelPreference.fileFor(root);
+        assertFalse(Files.exists(file), "前提：文件本来不存在");
         assertTrue(ModelPreference.write(root, "anthropic", "claude-opus-5"));
-        assertTrue(Files.isRegularFile(ModelPreference.fileFor(root)));
+        assertTrue(Files.isRegularFile(file));
+        assertFalse(Files.exists(root.resolve(".codetui")),
+                "运行时状态搬走后，项目根不该再出现 .codetui");
     }
 
     /**
      * 写不进去时必须返回 false 而不是抛。
      *
-     * <p><b>用「.codetui 是个普通文件」而不是 chmod 去制造失败</b>：chmod 那条路在 root 用户下
-     * POSIX 权限位根本不拦人，测试会静默变绿——那种测试比没有还糟。占位文件这招对谁都成立。
+     * <p><b>用「目标位置是个目录」而不是 chmod 去制造失败</b>：chmod 那条路在 root 用户下
+     * POSIX 权限位根本不拦人，测试会静默变绿——那种测试比没有还糟。占位目录这招对谁都成立。
      */
     @Test
     @DisplayName("写不进去 → false，且绝不抛")
     void writeFailureReturnsFalse(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve(".codetui"), "我不是目录");
+        Files.createDirectories(ModelPreference.fileFor(root));
         assertFalse(ModelPreference.write(root, "deepseek", "deepseek-v4-pro"));
     }
 
     /**
-     * 原子写用的临时文件必须被 move 走，不能留在 .codetui/ 里堆积。
+     * 原子写用的临时文件必须被 move 走，不能留在 ~/.codetui/ 里堆积。
      * 用户会打开这个目录看，满地 .tmp 是会让人以为出了故障的。
      */
     @Test
     @DisplayName("写完不留 .tmp 残骸")
     void noTempFileLeftBehind(@TempDir Path root) throws Exception {
         assertTrue(ModelPreference.write(root, "deepseek", "deepseek-flash"));
-        try (var s = Files.list(root.resolve(".codetui"))) {
+        try (var s = Files.list(ModelPreference.fileFor(root).getParent())) {
             List<String> leftovers = s.map(p -> p.getFileName().toString())
                     .filter(n -> n.endsWith(".tmp"))
                     .toList();

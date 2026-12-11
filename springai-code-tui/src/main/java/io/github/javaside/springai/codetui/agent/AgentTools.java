@@ -38,6 +38,7 @@ import io.github.javaside.springai.codetui.agent.permission.PermissionConfig;
 import io.github.javaside.springai.codetui.agent.permission.PermissionEngine;
 import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.prompt.MemoryPrompt;
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import io.github.javaside.springai.codetui.agent.prompt.ProjectInstructions;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.seam.PlanApprovalBridge;
@@ -551,13 +552,13 @@ public final class AgentTools {
         // MCP 工具不并入此列表：由 McpRegistry 自行装饰，CodingAgent/SubagentRunner 每回合取快照注入（见 build javadoc）。
 
         // 媒体外置（路径①）：装饰循环前构造一次 store + handler，供每个工具的装饰器共享。
-        MediaArtifactStore mediaStore =
-                new MediaArtifactStore(root.resolve(".codetui").resolve("artifacts"), root);
+        // 落盘位置在用户目录（~/.codetui/artifacts/<项目键>），不再污染工作区，见 CodeTuiHome。
+        MediaArtifactStore mediaStore = new MediaArtifactStore(CodeTuiHome.artifacts(root), root);
         // 启动清理：截图循环会让 artifacts 迅速膨胀，而该目录按项目共享、跨会话累积、
         // /clear 也不清。不做引用扫描（要遍历所有会话文件，出错面大得多）——误删旧图
         // 只会让模型 Read 拿到「文件不存在」，可恢复。
         // 只在这里扫一次：McpRegistry 指向同一个目录，两处都加等于重复扫。
-        ArtifactGc.sweep(root.resolve(".codetui").resolve("artifacts"), ArtifactGc.DEFAULT_MAX_BYTES);
+        ArtifactGc.sweep(CodeTuiHome.artifacts(root), ArtifactGc.DEFAULT_MAX_BYTES);
         ToolResultMediaHandler mediaHandler = new TextReferenceMediaHandler();
         // 视觉预算的唯一实例：既给出站兑现（VisionMaterializer）判定额度，也让工具执行期
         // （MediaExternalizingCallback）在读图时知道额度是否已尽——后者缺了就出现
@@ -693,10 +694,10 @@ public final class AgentTools {
         toolsWithTask[toolsWithTask.length - 2] = decoratedTaskOutputTool;
         toolsWithTask[toolsWithTask.length - 1] = decoratedListTasksTool;
 
-        // 事件溯源会话记忆：文件仓库（<root>/.codetui/sessions/，按项目隔离，进程重启后可加载）+ 「回合/token 感知」压缩。
+        // 事件溯源会话记忆：文件仓库（~/.codetui/sessions/<项目键>/，按项目隔离，进程重启后可加载）+ 「回合/token 感知」压缩。
         // 单独持有仓库引用：取消回合时 CodingAgent 用它 replaceEvents 裁剪半截历史（DefaultSessionService 不暴露该能力）。
         io.github.javaside.springai.codetui.agent.session.HistoryRewritingRepository sessionRepository =
-                new FileSessionRepository(root.resolve(".codetui").resolve("sessions"));
+                new FileSessionRepository(CodeTuiHome.sessions(root));
         SessionService sessionService = DefaultSessionService.builder()
                 .sessionRepository(sessionRepository)
                 .build();
@@ -1390,9 +1391,13 @@ public final class AgentTools {
         return buildMemoryTools(root, listener, testEngine(root));
     }
 
-    /** 记忆根目录 <root>/.codetui/memory（与会话仓库同级、按项目隔离；已被 .codetui/ gitignore）。单一事实来源：prompt 与工具根共用。 */
+    /**
+     * 记忆根目录 {@code ~/.codetui/memory/<项目键>}（与会话仓库同一套分区口径）。
+     *
+     * <p>单一事实来源：系统提示里给的路径与工具实例的根必须同源，否则模型会去一个不存在的地方找记忆。
+     */
     static Path memoryDir(Path root) {
-        return root.resolve(".codetui").resolve("memory");
+        return CodeTuiHome.memory(root);
     }
 
     /** 测试钩子：返回反问工具经 {@link ToolCallbacks#from} 派生出的工具名（校验它确被识别为 @Tool 并注册）。 */

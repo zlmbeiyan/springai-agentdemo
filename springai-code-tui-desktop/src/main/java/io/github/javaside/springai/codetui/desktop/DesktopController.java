@@ -60,8 +60,17 @@ public final class DesktopController {
      * 会让装配因「没有 key」返回 null——表现就是「点历史会话，历史不加载」。
      */
     private volatile Map<String, String> env = System.getenv();
-    /** 上一次推给对话区的思考过程，避免每帧重推同一段文本。 */
+    /** 上一次推给对话区的思考过程（累计全文），用来算增量、避免每帧重推同一段文本。 */
     private String lastReasoning = "";
+    /** 当前是否有一个展开中的思考块（已推送过、还没折叠）。 */
+    private boolean reasoningOpen;
+    /**
+     * 历史重放待注入的思考（按用户轮次）。只在重放后的第一帧消费一次。
+     *
+     * <p>放在这里而不是直接改 {@code ConversationState}：核心只认 {@code Message}，
+     * 思考过程根本不在消息里（见 {@code ReasoningLog} 的类注释）。
+     */
+    private List<String> pendingHistoryReasoning;
     /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
     private volatile boolean replayOnAttach = true;
     private Consumer<String> onSessionChanged = id -> { };
@@ -84,7 +93,8 @@ public final class DesktopController {
         this.composer = composer;
         this.statusBar = statusBar;
         this.bridge = new DesktopSessionBridge(state, this::submitNow);
-        this.modal = new ModalCoordinator(bridge, owner);
+        // 审批 / 提问 / 计划都铺在对话流里（不再弹独立窗口），所以这里要的是对话区而不是 owner
+        this.modal = new ModalCoordinator(bridge, conversation);
 
         state.setUiChangeListener(listener);
         composer.setOnSend(this::submit);
@@ -224,6 +234,9 @@ public final class DesktopController {
                 ? goalManager.snapshot()
                 : null;
         state.replayHistory(history, "已恢复会话", restored);
+        // 思考过程不在会话消息里（核心落盘时丢弃 metadata / reasoning），
+        // 由桌面端旁挂存档补回来；轮数对不上时 ReasoningLog.inject 会整批放弃。
+        pendingHistoryReasoning = ReasoningLog.load(root, sessionId);
     }
 
     /**
@@ -251,7 +264,10 @@ public final class DesktopController {
         turnStartedNanos = 0L;
         turnStartedAt = null;
         usageAtTurnStart = null;
+        lastReasoning = "";            // 换会话：思考块随对话区一起清掉，增量基线也要归零
+        reasoningOpen = false;
         conversation.clear();
+        modal.reset();                 // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
         onSessionChanged.accept(sessionId);
 
         Path workspace = root;
@@ -443,6 +459,9 @@ public final class DesktopController {
         if (a == null) {
             throw new IllegalStateException("模型尚未装配完成");
         }
+        // 新回合开始：上一次重放没消费掉的思考注入到此作废——拿它往新回合的输出里插，
+        // 只会把旧会话的思考挂到新问题上（inject 只校验轮数，校验不出内容归属）
+        pendingHistoryReasoning = null;
         turnStartedNanos = System.nanoTime();
         turnStartedAt = java.time.Instant.now();
         usageAtTurnStart = a.usage().snapshot();
@@ -454,16 +473,35 @@ public final class DesktopController {
     private void tick() {
         int dirty = listener.takeDirty();
         if (dirty != 0) {
-            conversation.appendAll(bridge.drainOutput());
+            List<io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine> lines =
+                    bridge.drainOutput();
+            if (pendingHistoryReasoning != null) {
+                // 历史重放的第一帧：把旁挂的思考按轮次插回去（轮数对不上时 inject 原样返回）
+                lines = ReasoningLog.inject(lines, pendingHistoryReasoning);
+                pendingHistoryReasoning = null;
+            }
+            conversation.appendAll(lines);
             String streaming = state.streaming();
             if (!streaming.isEmpty()) {
                 conversation.updateStreaming(streaming);
             }
-            // 思考过程单独一块：只有本回合真的收到 reasoning 才出现，不支持思考的模型不会多出空格
+            // 思考过程单独一块：只有本回合真的收到 reasoning 才出现，不支持思考的模型不会多出空格。
+            // 推增量而不是整段：同一回合里模型可能想一段、调个工具、再想一段，
+            // 整段覆盖会让第二块把第一块的内容重复一遍（state.reasoning 只累积不重置）。
             String reasoning = state.reasoning();
             if (!reasoning.isEmpty() && !reasoning.equals(lastReasoning)) {
-                conversation.updateReasoning(reasoning);
+                String delta = reasoning.startsWith(lastReasoning)
+                        ? reasoning.substring(lastReasoning.length())
+                        : reasoning;
+                conversation.appendReasoning(delta);
                 lastReasoning = reasoning;
+                reasoningOpen = true;
+            }
+            // 思考结束的边界只能推断：正文开始写、或开始调工具，都意味着这一段思考已经结束
+            if (reasoningOpen
+                    && (!state.streaming().isEmpty() || !state.activeTool().isEmpty())) {
+                conversation.finishReasoning();      // 自动折叠，内容保留供回看
+                reasoningOpen = false;
             }
             refreshStatus();
         } else if (++statusFrame >= 10) {
@@ -474,6 +512,11 @@ public final class DesktopController {
         boolean idle = state.isIdle();
         if (idle && !wasIdle) {
             conversation.finishStreaming();     // 回合结束：清掉「生成中」区
+            // 回合真正跑过（不是压缩/重连这类忙闲抖动）才记一回合，否则旁挂存档的序号
+            // 会与用户轮次错位，重放时 inject 会因为对不上而整批放弃。
+            if (turnStartedNanos != 0L) {
+                ReasoningLog.save(root, currentSessionId, state.reasoning());
+            }
             CodeTuiApplication.Assembled current = assembled;
             if (current != null) {
                 long elapsed = turnStartedNanos == 0L ? 0L : System.nanoTime() - turnStartedNanos;
@@ -498,10 +541,11 @@ public final class DesktopController {
                 statusBar.updateUsage(current.agent().contextStats(), completedTurns, totalTurnNanos, elapsed, rate, now);
                 turnStartedNanos = 0L;
             }
-            if (!lastReasoning.isEmpty()) {
-                conversation.finishReasoning();  // 思考块收成「已思考」，内容保留供回看
-                lastReasoning = "";
+            if (reasoningOpen) {
+                conversation.finishReasoning();  // 兜底：思考块收成「已思考」，内容保留供回看
+                reasoningOpen = false;
             }
+            lastReasoning = "";                  // 新回合的 reasoning 从空串重新累积
         }
         wasIdle = idle;
 

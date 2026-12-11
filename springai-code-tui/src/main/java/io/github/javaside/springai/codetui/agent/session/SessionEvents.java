@@ -72,13 +72,116 @@ public final class SessionEvents {
      * <p><b>内部类型</b>：升 public 仅为跨包装配，勿在 agent 包外依赖。
      */
     public static List<SessionEvent> sanitize(List<SessionEvent> events) {
-        List<SessionEvent> a = removeOrphanToolResults(events);
+        // 先修「调用与结果不相邻」：这一步会剥掉悬空 tool_calls，随之产生的孤儿结果交给下一遍清理
+        List<SessionEvent> fixed = repairToolAdjacency(events);
+        List<SessionEvent> a = removeOrphanToolResults(fixed);
         // 官方 2.1.0 append-only：boundary payload 按事件 id 引用 summary/preserved 集合，
         // 折叠会把多个事件合并成一个（只留首条 id），被引用的 id 随之消失——活跃视图就只剩 summary。
-        // 故日志里一旦出现非 MESSAGE 事件（说明已发生过压缩）就跳过折叠；裁剪/孤儿清理不改变保留
-        // 事件的 id，仍然安全。无压缩的会话行为不变（连续同角色 400 的历史修复仍生效）。
-        List<SessionEvent> b = hasNonMessageEvent(a) ? a : collapseConsecutiveSameRole(a);
+        // 但「整段跳过」又放过了边界<b>之后</b>的连续同角色（实测：压缩边界后跟着两条 assistant，
+        // DeepSeek 同样 400）。折中：边界之前的区间原样不动，只折叠最后一条边界之后的尾部——
+        // 那段事件还没被任何 boundary 引用，合并是安全的。
+        List<SessionEvent> b = collapseTailAfterLastBoundary(a);
         return trimToCleanPrefix(b);
+    }
+
+    /** 只对最后一条非 MESSAGE 事件之后的区间做折叠；无 boundary 时整段折叠。无改动返回同一引用。 */
+    static List<SessionEvent> collapseTailAfterLastBoundary(List<SessionEvent> events) {
+        int lastBoundary = -1;
+        for (int i = 0; i < events.size(); i++) {
+            if (!events.get(i).hasMessage()) {
+                lastBoundary = i;
+            }
+        }
+        if (lastBoundary < 0) {
+            return collapseConsecutiveSameRole(events);
+        }
+        List<SessionEvent> tail = events.subList(lastBoundary + 1, events.size());
+        List<SessionEvent> collapsedTail = collapseConsecutiveSameRole(tail);
+        if (collapsedTail == tail) {
+            return events;                       // 尾部无改动：整体也不动，保持同一引用
+        }
+        List<SessionEvent> out = new ArrayList<>(events.subList(0, lastBoundary + 1));
+        out.addAll(collapsedTail);
+        return out;
+    }
+
+    /**
+     * 修复「{@code assistant(tool_calls)} 与它的 tool 结果不相邻」的历史。
+     *
+     * <p><b>为什么需要这一遍</b>：{@link #removeOrphanToolResults} 只丢「id 从没被任何 assistant 声明过」
+     * 的孤儿结果；{@link #cleanPrefixLength} 只裁尾部。两者都看不见<b>中间</b>被打断的配对——
+     * 实测坏形状（用户会话 {@code 20261211T154731-4987bd.json}）：
+     * <pre>
+     * 26 ASSISTANT toolCalls=4  →  27 COMPACTION 边界  →  28 USER  →  29 ASSISTANT  →  30 TOOL(正是 26 的 4 条结果)
+     * </pre>
+     * 每个 id 都能对上，所以孤儿清理放过它；而 DeepSeek 要求 tool 结果紧跟声明的 assistant，于是整条请求 400，
+     * 且坏历史常驻内存、之后每条请求都 400。
+     *
+     * <p><b>做法：剥调用而不是搬结果</b>。把被打断那条 assistant 的 tool_calls 去掉（保留它的正文）；
+     * 正文为空则整条丢弃——空 assistant 同样会被厂商拒收。这样处理过的历史在<b>压缩视图</b>里也安全：
+     * 搬动结果可能把它挪到压缩边界之前而被视图隐藏，反而制造新的悬空调用。
+     */
+    static List<SessionEvent> repairToolAdjacency(List<SessionEvent> events) {
+        List<SessionEvent> out = new ArrayList<>(events.size());
+        Set<String> open = new HashSet<>();
+        int opener = -1;                       // 声明 open 里那些 id 的 assistant 在 out 中的下标
+        boolean changed = false;
+        for (SessionEvent ev : events) {
+            if (!ev.hasMessage()) {
+                out.add(ev);                   // 非 MESSAGE 事件（压缩边界等）：不打断配对，也不算「相邻内容」
+                continue;
+            }
+            Message m = ev.getMessage();
+            if (m instanceof ToolResponseMessage trm) {
+                out.add(ev);
+                for (ToolResponseMessage.ToolResponse tr : trm.getResponses()) {
+                    open.remove(tr.id());
+                }
+                if (open.isEmpty()) {
+                    opener = -1;
+                }
+                continue;
+            }
+            if (!open.isEmpty()) {
+                // 上一条 assistant 的调用没等到结果就被别的消息打断了 → 剥掉调用
+                changed = true;
+                if (opener >= 0 && opener < out.size()) {
+                    SessionEvent stripped = stripToolCalls(out.get(opener));
+                    if (stripped == null) {
+                        out.remove(opener);    // 正文为空：整条丢弃，留一条空 assistant 照样 400
+                    } else {
+                        out.set(opener, stripped);
+                    }
+                }
+                open.clear();
+                opener = -1;
+            }
+            out.add(ev);
+            if (m instanceof AssistantMessage am && am.hasToolCalls()) {
+                for (AssistantMessage.ToolCall tc : am.getToolCalls()) {
+                    open.add(tc.id());
+                }
+                opener = out.size() - 1;
+            }
+        }
+        return changed ? out : events;
+    }
+
+    /** 去掉 assistant 的 tool_calls；正文为空时返回 null（调用方丢弃整条事件）。 */
+    private static SessionEvent stripToolCalls(SessionEvent ev) {
+        String text = ev.getMessage().getText();
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        SessionEvent.Builder b = SessionEvent.builder()
+                .id(ev.getId())
+                .sessionId(ev.getSessionId())
+                .timestamp(ev.getTimestamp())
+                .message(new AssistantMessage(text));
+        if (ev.getMetadata() != null) {
+            b.metadata(ev.getMetadata());
+        }
+        return b.build();
     }
 
     private static boolean hasNonMessageEvent(List<SessionEvent> events) {
@@ -154,7 +257,7 @@ public final class SessionEvents {
                 SessionEvent last = out.get(out.size() - 1);
                 Message prev = last.hasMessage() ? last.getMessage() : null;   // 前一个是 boundary 时不可合并
                 Message cur = ev.getMessage();
-                if (mergeableUsers(prev, cur) || mergeablePlainAssistants(prev, cur)) {
+                if (mergeableUsers(prev, cur) || mergeableAssistants(prev, cur)) {
                     out.set(out.size() - 1, mergeText(out.get(out.size() - 1), ev));   // 保留首条信封
                     changed = true;
                     continue;
@@ -169,17 +272,35 @@ public final class SessionEvents {
         return prev instanceof UserMessage && cur instanceof UserMessage;
     }
 
-    private static boolean mergeablePlainAssistants(Message prev, Message cur) {
+    /**
+     * 相邻 assistant 可合并，但<b>两条都带 tool_calls</b>时不行——各自的结果必须紧跟各自的声明。
+     *
+     * <p>「普通 assistant + 带 tool_calls 的 assistant」是实测到的坏形状（压缩边界后紧跟
+     * 一条正文、再跟一条带调用的 assistant）：DeepSeek 同样按「连续同角色」拒收。
+     * 合并时保留后一条的 tool_calls，结果仍然紧跟合并后的这一条。
+     */
+    private static boolean mergeableAssistants(Message prev, Message cur) {
+        // 只允许「前一条不带 tool_calls」的合并：
+        // 若前一条带调用，它后面本该紧跟结果，出现相邻普通 assistant 说明配对已坏——
+        // 合并会把调用吞掉、让结果变孤儿，这类形状交给 repairToolAdjacency 先剥调用。
         return prev instanceof AssistantMessage pa && !pa.hasToolCalls()
-                && cur instanceof AssistantMessage ca && !ca.hasToolCalls();
+                && cur instanceof AssistantMessage;
     }
 
-    /** 把 cur 的文本并入 prevEv，重建同角色消息（user→UserMessage / 普通 assistant→AssistantMessage），保留 prevEv 信封。 */
+    /** 把 cur 的文本并入 prevEv，重建同角色消息（user→UserMessage / assistant→AssistantMessage），保留 prevEv 信封。 */
     private static SessionEvent mergeText(SessionEvent prevEv, SessionEvent curEv) {
         String merged = concat(prevEv.getMessage().getText(), curEv.getMessage().getText());
-        Message m = prevEv.getMessage() instanceof UserMessage
-                ? new UserMessage(merged)
-                : new AssistantMessage(merged);   // 由 mergeablePlainAssistants 保证：此处 assistant 必无 tool_calls
+        Message m;
+        if (prevEv.getMessage() instanceof UserMessage) {
+            m = new UserMessage(merged);
+        } else {
+            AssistantMessage pa = (AssistantMessage) prevEv.getMessage();
+            AssistantMessage ca = (AssistantMessage) curEv.getMessage();
+            // 由 mergeableAssistants 保证至少一条不带 tool_calls：有调用的那条说了算
+            List<AssistantMessage.ToolCall> calls =
+                    ca.hasToolCalls() ? ca.getToolCalls() : pa.getToolCalls();
+            m = AssistantMessage.builder().content(merged).toolCalls(calls).build();
+        }
         SessionEvent.Builder b = SessionEvent.builder()
                 .id(prevEv.getId())
                 .sessionId(prevEv.getSessionId())

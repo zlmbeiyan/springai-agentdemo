@@ -1,4 +1,6 @@
 package io.github.javaside.springai.codetui.agent;
+
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import io.github.javaside.springai.codetui.agent.llm.ProviderRegistry;
 import io.github.javaside.springai.codetui.agent.llm.DeepSeekProvider;
 
@@ -39,10 +41,12 @@ class AgentMemoryToolsTest {
     }
 
     @Test
-    void buildMemoryTools_createsMemoryDirUnderCodetui(@TempDir Path root) {
+    void buildMemoryTools_createsMemoryDirUnderUserHome(@TempDir Path root) {
         AgentTools.buildMemoryTools(root, new ConversationState());
-        assertTrue(java.nio.file.Files.exists(root.resolve(".codetui").resolve("memory")),
-                "AutoMemoryTools.build 应创建 .codetui/memory 目录");
+        assertTrue(java.nio.file.Files.exists(CodeTuiHome.memory(root)),
+                "记忆目录应建在 ~/.codetui/memory/<项目键>，而不是项目根下");
+        assertFalse(java.nio.file.Files.exists(root.resolve(".codetui")),
+                "项目根不该再被状态目录污染");
     }
 
     /**

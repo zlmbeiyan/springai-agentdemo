@@ -10,6 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** 信任模型 + hooksFor 过滤 + run* 语义（命令用 sh 内建，全真进程）。 */
 class HookRegistryTest {
@@ -88,6 +89,10 @@ class HookRegistryTest {
 
     @Test
     void runPostAppends_failureNoticedNotAppended(@TempDir Path root) throws Exception {
+        // 命令是 POSIX 专有语法（printf、>&2）：Windows 上没有 sh/bash 时 HookShell 退到
+        // cmd.exe，`printf` 不存在、`>&2` 不合法，钩子根本没输出——那是解释器差异，不是
+        // runPost 的语义问题。与 HookExecutorTest 同一套门控口径。
+        assumeTrue(HookShell.isPosix(), "当前解释器为 " + HookShell.label() + "，跳过 POSIX 语义用例");
         Path user = w(root, "user.json", """
                 {"hooks":{"PostToolUse":[
                   {"command":"printf lint-out"},
@@ -102,6 +107,7 @@ class HookRegistryTest {
 
     @Test
     void runNotifyDeliversFailureNotice(@TempDir Path root) throws Exception {
+        assumeTrue(HookShell.isPosix(), "当前解释器为 " + HookShell.label() + "，跳过 POSIX 语义用例");
         Path user = w(root, "user.json",
                 "{\"hooks\":{\"SessionStart\":[{\"command\":\"echo env-ready >&2; exit 1\"}]}}");
         HookRegistry reg = HookRegistry.load(root, user, root.resolve("nope.json"), root.resolve("nope.json"));

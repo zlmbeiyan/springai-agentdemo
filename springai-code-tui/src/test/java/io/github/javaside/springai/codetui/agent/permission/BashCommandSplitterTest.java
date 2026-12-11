@@ -11,6 +11,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BashCommandSplitterTest {
 
+    /**
+     * 实测反复弹审批的那条命令（用户截图）：纯读取，但第一段是 {@code cd}、末段带 {@code 2>nul}，
+     * 两者都不在白名单/被当成「会落盘的重定向」，于是整条每次都要问。
+     */
+    @org.junit.jupiter.api.Test
+    void windowsReadOnlyChainWithNullDeviceRedirectIsReadOnly() {
+        org.junit.jupiter.api.Assertions.assertTrue(BashCommandSplitter.isReadOnly(
+                        "cd /d \"F:\\AI\\springai-agentdemo\""),
+                "cd 只改工作目录，不该要审批");
+        org.junit.jupiter.api.Assertions.assertTrue(BashCommandSplitter.isReadOnly("dir /b docs 2>nul"),
+                "2>nul 丢弃输出，不落盘");
+        org.junit.jupiter.api.Assertions.assertTrue(BashCommandSplitter.isReadOnly("type \"a.cfg\" 2>/dev/null"),
+                "/dev/null 同理");
+        org.junit.jupiter.api.Assertions.assertTrue(BashCommandSplitter.isReadOnly("dir /b docs"),
+                "Windows 的 dir 是只读命令");
+        // 真落盘的重定向仍然要问：空设备豁免不能顺带放过它
+        org.junit.jupiter.api.Assertions.assertFalse(BashCommandSplitter.isReadOnly("dir /b docs 2>C:\\out.txt"),
+                "写真实文件的重定向仍应审批");
+        org.junit.jupiter.api.Assertions.assertFalse(BashCommandSplitter.isReadOnly("echo x > ~/.zshrc"),
+                "同上");
+    }
+
+
     @Test
     @DisplayName("按 && || ; | 拆段，逐段独立判定")
     void splitsOnAllSeparators() {

@@ -95,9 +95,12 @@ if pgrep -x CodeTui >/dev/null 2>&1; then
 fi
 
 # ── 1. 构建 ───────────────────────────────────────────────────────────────
+# 用 install 而不是 package：第 2 步的 dependency:copy-dependencies 是一次独立的 Maven
+# 调用，reactor 不跨进程共享，它必须能从本地仓库解析到 springai-code-tui:<version>。
+# 那个 artifact 从没发布过，不 install 的话 Maven 会去中央仓库找并失败。
 if [[ $SKIP_BUILD -eq 0 ]]; then
-    step "1/4 构建桌面端与依赖（-am 顺带产出最新的 springai-code-tui.jar）"
-    "$MVN" -q -pl springai-code-tui-desktop -am package -DskipTests
+    step "1/4 构建并安装到本地仓库（-am 顺带产出最新的 springai-code-tui.jar）"
+    "$MVN" -q -pl springai-code-tui-desktop -am install -DskipTests
 else
     step "1/4 跳过构建（--skip-build）"
 fi
@@ -111,6 +114,9 @@ DESKTOP_JAR="$MODULE_DIR/target/springai-code-tui-desktop-$VERSION.jar"
 step "2/4 收集运行期依赖到 target/dist/input"
 INPUT_DIR="$MODULE_DIR/target/dist/input"
 rm -rf "$INPUT_DIR"
+# 依赖从本地仓库解析（第 1 步已 install）。加 -am 也没用：直接调用插件目标不会触发
+# 依赖模块的 package 阶段，reactor 里的 code-tui 拿不出 artifact，照样回落到中央仓库。
+# 这一步失败且传了 --skip-build 时，多半是本地仓库还没有该版本的 code-tui。
 "$MVN" -q -pl springai-code-tui-desktop dependency:copy-dependencies \
     -DoutputDirectory=target/dist/input -DincludeScope=runtime
 

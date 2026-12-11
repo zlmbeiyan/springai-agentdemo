@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.desktop.view;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import io.github.javaside.springai.codetui.agent.session.SessionCatalog;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -93,14 +95,15 @@ public final class SessionSidebar extends VBox {
     /**
      * 后台扫描会话目录并填充列表。
      *
-     * @param root      工作区根目录（{@code .codetui/sessions} 的父级）
+     * @param root      工作区根目录（只用于算项目分区键，会话本体在用户目录下）
      * @param currentId 当前会话 id（用于高亮）
      */
     public void refresh(Path root, String currentId) {
         this.selectedId = currentId;
         int myEpoch = ++epoch;
         Thread worker = new Thread(() -> {
-            Path dir = root.resolve(".codetui").resolve("sessions");
+            // 会话落在 ~/.codetui/sessions/<项目键>/，与 AgentTools 用同一个解析口径
+            Path dir = CodeTuiHome.sessions(root);
             List<SessionCatalog.SessionSummary> scanned = SessionCatalog.scan(dir);
             Platform.runLater(() -> {
                 if (myEpoch == epoch) {

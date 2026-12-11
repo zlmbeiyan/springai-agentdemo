@@ -107,6 +107,20 @@ public final class PermissionCallback implements ToolCallback {
     private final RuleRecorder recorder;
     private final BypassNotifier bypassNotifier;
 
+    /**
+     * 本会话内用户已逐个批准过的「工具 + 精确目标」。
+     *
+     * <p><b>为什么需要它</b>：内置危险检查引发的 ASK 刻意不给建议规则（规则加在危险检查之后也
+     * 永远不会生效，见 {@link PermissionEngine#decide}），于是「本会话不再问」在那种请求上原本
+     * 什么也记不住——用户只能一遍遍点「允许一次」。这里退一步：记<b>完全相同的目标</b>，
+     * 下次同样目标直接放行，等价于自动替用户再点一次「允许一次」。
+     *
+     * <p><b>为什么不是安全漏洞</b>：只在引擎已经返回 ASK 之后才查（deny 规则与内置危险检查的
+     * DENY 早就在前面判掉，不会走到这里）；匹配用整串相等而不是前缀，不泛化到别的命令；
+     * 作用域仅本会话（本类实例随会话装配，换会话即失效），不落盘。
+     */
+    private final java.util.Set<String> approvedTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public PermissionCallback(ToolCallback delegate, PermissionEngine engine, Asker asker) {
         this(delegate, engine, asker, (t, ok, m) -> { });
     }
@@ -227,11 +241,20 @@ public final class PermissionCallback implements ToolCallback {
                               PermissionDecision decision) {
         long turnId = ToolEventCallback.extractTurnId(toolContext);
         String taskId = ToolEventCallback.extractTaskId(toolContext);
+        String target = ToolTargets.extract(name, toolInput, engine.root());
+
+        // 本会话已对「完全相同的目标」点过「不再询问」：等价于自动再点一次「允许一次」。
+        // 位置很关键——必须排在引擎判定之后（deny / 危险检查已经判完），才不会被当成绕过通道。
+        if (target != null && approvedTargets.contains(targetKey(name, target))) {
+            log.info("目标已在本次会话内获批，跳过审批：tool={} target={}", name, target);
+            return invoke(toolInput, toolContext);
+        }
+
         // ⚠ 每次调用一个全新的 handoff——绝不提升成字段、绝不复用（见类注释「活性依赖」第 1 条）
         ArrayBlockingQueue<PermissionOutcome> handoff = new ArrayBlockingQueue<>(1);
 
         PermissionRequest request = new PermissionRequest(
-                turnId, taskId, name, ToolTargets.extract(name, toolInput, engine.root()), toolInput,
+                turnId, taskId, name, target, toolInput,
                 decision.reason(), decision.suggested(), handoff::offer);
 
         try {
@@ -255,10 +278,10 @@ public final class PermissionCallback implements ToolCallback {
             case ALLOW_ONCE:
                 return invoke(toolInput, toolContext);
             case ALLOW_SESSION:
-                remember(decision.suggested(), RuleScope.SESSION, name);
+                remember(decision.suggested(), RuleScope.SESSION, name, target);
                 return invoke(toolInput, toolContext);
             case ALLOW_ALWAYS:
-                remember(decision.suggested(), RuleScope.PROJECT, name);
+                remember(decision.suggested(), RuleScope.PROJECT, name, target);
                 return invoke(toolInput, toolContext);
             case DENY:
                 return denyMessage("用户拒绝了本次操作（" + decision.reason() + "）");
@@ -271,21 +294,35 @@ public final class PermissionCallback implements ToolCallback {
         }
     }
 
+    /** 会话内批准键：工具名 + NUL + 精确目标（NUL 不会出现在工具名与路径里）。 */
+    private static String targetKey(String toolName, String target) {
+        return toolName + '\u0000' + target;
+    }
+
     /**
      * 记下「别再问」的规则。
      *
-     * <p><b>规则为 null 时只放行本次、不记规则</b>：内置危险检查与 ask 规则引发的 ASK 都排在
+     * <p><b>规则为 null 时改记「精确目标」</b>：内置危险检查与 ask 规则引发的 ASK 都排在
      * allow 规则之前，加任何 allow 规则都消不掉下次的询问，故引擎刻意不给建议
-     * （见 {@code PermissionDecision.askOnly}）。面板本就不该在这种请求上提供这两个选项，
-     * 真到了这里就当「本次允许」处理——比凭空造一条不会生效的规则诚实。
+     * （见 {@code PermissionDecision.askOnly}）。这种情况下把「工具 + 完全相同的目标」记进
+     * {@link #approvedTargets}：下次同一目标直接放行，等价于自动再点一次「允许一次」；
+     * 永久放行仍然做不到，也不该做（那就是把内置危险检查关掉了）。
      */
-    private void remember(PermissionRule suggested, RuleScope scope, String toolName) {
+    private void remember(PermissionRule suggested, RuleScope scope, String toolName, String target) {
         PermissionRule rule = rescope(suggested, scope);
+        long turnId = ToolEventCallback.currentTurnId();
         if (rule == null) {
-            log.info("{} 的这次审批没有可用的建议规则，只放行本次（内置危险检查 / ask 规则引发的 ASK）", toolName);
+            if (target != null && !target.isBlank()) {
+                approvedTargets.add(targetKey(toolName, target));
+                recorder.recorded(turnId, true, scope == RuleScope.SESSION
+                        ? "✓ 本会话不再询问（仅此目标）"
+                        : "✓ 这类操作无法永久放行，已在本会话内记住此目标");
+                log.info("{} 的这次审批没有建议规则，已按「本会话仅此目标」记住", toolName);
+            } else {
+                log.info("{} 的这次审批既无建议规则也无目标，只放行本次", toolName);
+            }
             return;
         }
-        long turnId = ToolEventCallback.currentTurnId();
         if (scope == RuleScope.SESSION) {
             engine.addSessionRule(rule);
             recorder.recorded(turnId, true, "✓ 本会话不再询问：" + rule.toDsl());

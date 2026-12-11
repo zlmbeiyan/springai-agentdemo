@@ -18,6 +18,7 @@
 .PARAMETER Version
     应用版本号，默认从 springai-code-tui-desktop/pom.xml 的 parent version 读取。
 
+
 .PARAMETER Mvn
     临时覆盖 mvn 路径（默认用 PATH 上的那个）。给没进 PATH 的一次性场景用。
 
@@ -142,9 +143,13 @@ if ($running) {
 }
 
 # ── 1. 构建 ─────────────────────────────────────────────────────────────
+# 用 install 而不是 package：第 2 步的 dependency:copy-dependencies 是一次独立的 Maven
+# 调用，reactor 不跨进程共享，它必须能从**本地仓库**解析到 springai-code-tui:<version>。
+# 那个 artifact 从没发布过，不 install 的话 Maven 会去中央仓库找，报
+# "was not found in https://repo.maven.apache.org/maven2"（且失败会被缓存）。
 if (-not $SkipBuild) {
-    Write-Step "1/4 构建桌面端与依赖（-am 顺带产出最新的 springai-code-tui.jar）"
-    & $Mvn -q -pl springai-code-tui-desktop -am package -DskipTests
+    Write-Step "1/4 构建并安装到本地仓库（-am 顺带产出最新的 springai-code-tui.jar）"
+    & $Mvn -q -pl springai-code-tui-desktop -am install -DskipTests
     if ($LASTEXITCODE -ne 0) { Fail "Maven 构建失败（exit $LASTEXITCODE）" }
 } else {
     Write-Step "1/4 跳过构建（-SkipBuild）"
@@ -161,9 +166,17 @@ $inputDir = Join-Path $moduleDir 'target\dist\input'
 if (Test-Path $inputDir) {
     Remove-Item $inputDir -Recurse -Force -ErrorAction SilentlyContinue
 }
+# 依赖从本地仓库解析（第 1 步已 install）。加 -am 也没用：直接调用插件目标不会触发
+# 依赖模块的 package 阶段，reactor 里的 code-tui 拿不出 artifact，照样回落到中央仓库。
 & $Mvn -q -pl springai-code-tui-desktop dependency:copy-dependencies `
-    "-DoutputDirectory=target/dist/input" "-DincludeScope=runtime"
-if ($LASTEXITCODE -ne 0) { Fail "依赖收集失败（exit $LASTEXITCODE）" }
+    "-DoutputDirectory=$inputDir" "-DincludeScope=runtime"
+if ($LASTEXITCODE -ne 0) {
+    if ($SkipBuild) {
+        Fail ("依赖收集失败。最常见的原因是本地仓库里还没有 springai-code-tui:$Version —— " +
+              "-SkipBuild 跳过了 install，去掉它完整构建一次再试。")
+    }
+    Fail "依赖收集失败（exit $LASTEXITCODE）"
+}
 
 # ── 3. 覆盖 code-tui jar ────────────────────────────────────────────────
 # copy-dependencies 解析到的是本地仓库里的旧 jar。文件名必须保持仓库里的那个名字，

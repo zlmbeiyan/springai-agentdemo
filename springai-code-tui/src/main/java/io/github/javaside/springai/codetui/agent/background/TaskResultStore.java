@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.agent.background;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,8 +53,7 @@ public final class TaskResultStore {
             return full;
         }
         String head = full.substring(0, maxChars);
-        Path artifact = root.resolve(".codetui").resolve("artifacts")
-                .resolve("task-" + taskId + ".txt");
+        Path artifact = CodeTuiHome.artifacts(root).resolve("task-" + taskId + ".txt");
         try {
             Files.createDirectories(artifact.getParent());
             Files.writeString(artifact, full);

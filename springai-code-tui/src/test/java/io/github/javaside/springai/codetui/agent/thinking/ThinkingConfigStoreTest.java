@@ -83,7 +83,8 @@ class ThinkingConfigStoreTest {
 
     @Test
     void writeFailureReturnsFalseButKeepsMemory(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve(".codetui"), "not a directory");
+        // 目标位置被一个目录占住 → 落盘必失败（比 chmod 可靠：root 用户下权限位不拦人）
+        Files.createDirectories(ThinkingConfigStore.fileFor(root));
         ThinkingConfigStore store = ThinkingConfigStore.load(root);
         ThinkingConfig config = ThinkingConfig.enabledEffort("high");
         store.put("openai", "gpt", config);
@@ -106,7 +107,7 @@ class ThinkingConfigStoreTest {
         ThinkingConfigStore store = ThinkingConfigStore.load(root);
         store.put("qwen", "q", ThinkingConfig.enabledBudget(2048));
         assertTrue(store.save());
-        try (var paths = Files.list(root.resolve(".codetui"))) {
+        try (var paths = Files.list(ThinkingConfigStore.fileFor(root).getParent())) {
             List<String> leftovers = paths.map(p -> p.getFileName().toString())
                     .filter(n -> n.endsWith(".tmp"))
                     .toList();

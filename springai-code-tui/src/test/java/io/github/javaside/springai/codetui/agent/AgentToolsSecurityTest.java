@@ -23,12 +23,14 @@ import org.springframework.ai.tool.ToolCallback;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.seam.PermissionOutcome;
 import io.github.javaside.springai.codetui.agent.seam.PermissionRequest;
@@ -135,6 +137,12 @@ class AgentToolsSecurityTest {
     @Test
     @DisplayName("记录：Shell 不受 root 限制——已知残余风险（可读 root 外文件）")
     void KNOWN_UNSAFE_shell_isNotRootSandboxed(@TempDir Path root) throws Exception {
+        // 这条用 `cat` 验证越界读取，而 ShellTools 来自 spring-ai-community：Windows 上它不提供
+        // POSIX 命令，实测返回的是异步句柄（`bash_id: shell_run_...`）而非文件内容，断言必然失败。
+        // 那是平台能力差异，不是「沙箱是否生效」的结论；同一事实由跨平台的
+        // KNOWN_UNSAFE_grep_isNotRootSandboxed 继续钉住，这里只跳过不能表达该事实的平台。
+        assumeFalse(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows"),
+                "Windows 上 ShellTools 不提供 POSIX 命令，跳过 shell 越界记录");
         // root 之外放一个「机密」文件
         Path outsideDir = Files.createTempDirectory("outside_shell_");
         Files.writeString(outsideDir.resolve("secret.txt"), "TOPSECRET_MARKER");

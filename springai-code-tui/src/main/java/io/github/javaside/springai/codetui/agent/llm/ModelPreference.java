@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.agent.llm;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.StreamReadFeature;
@@ -108,9 +110,15 @@ public final class ModelPreference {
     private ModelPreference() {
     }
 
-    /** 偏好文件路径。暴露出来是为了让测试能直接摆一个坏文件进去。 */
+    /**
+     * 偏好文件路径：{@code ~/.codetui/model.json}（用户级，跨项目共用）。
+     *
+     * <p>暴露出来是为了让测试能直接摆一个坏文件进去。<b>{@code root} 参数已不再参与解析</b>——
+     * 「上次用的模型」是用户偏好而不是项目事实，留在项目里会让每个仓库各记一份。
+     * 保留参数只为不破坏既有调用方签名。
+     */
     public static Path fileFor(Path root) {
-        return root.resolve(".codetui").resolve("model.json");
+        return CodeTuiHome.modelFile();
     }
 
     /**

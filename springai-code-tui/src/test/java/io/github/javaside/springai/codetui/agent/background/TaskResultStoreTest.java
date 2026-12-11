@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.agent.background;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,7 +33,7 @@ class TaskResultStoreTest {
         assertTrue(out.startsWith("x".repeat(20)));
         assertTrue(out.contains("结果已截断"));
         assertTrue(out.contains("100"), "要写明完整长度，否则用户不知道漏了多少");
-        Path artifact = root.resolve(".codetui/artifacts/task-task_ab12.txt");
+        Path artifact = CodeTuiHome.artifacts(root).resolve("task-task_ab12.txt");
         assertTrue(out.contains(artifact.toString()), "要给出可 Read 的绝对路径");
         assertEquals(full, Files.readString(artifact));
     }
@@ -51,8 +53,9 @@ class TaskResultStoreTest {
     @Test
     void diskFailureDegradesToInMemoryTruncationInsteadOfThrowing(@TempDir Path root) throws IOException {
         // 把 artifacts 位置占成一个普通文件 → 建目录必失败
-        Path codetui = Files.createDirectories(root.resolve(".codetui"));
-        Files.writeString(codetui.resolve("artifacts"), "我是文件不是目录");
+        Path artifacts = CodeTuiHome.artifacts(root);
+        Files.createDirectories(artifacts.getParent());
+        Files.writeString(artifacts, "我是文件不是目录");
 
         TaskResultStore store = new TaskResultStore(root, 10);
         String out = store.storeAndTruncate("task_x", "y".repeat(50));

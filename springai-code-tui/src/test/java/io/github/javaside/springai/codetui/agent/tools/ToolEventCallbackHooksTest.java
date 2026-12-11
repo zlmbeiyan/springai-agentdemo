@@ -1,6 +1,7 @@
 package io.github.javaside.springai.codetui.agent.tools;
 
 import io.github.javaside.springai.codetui.agent.hooks.HookRegistry;
+import io.github.javaside.springai.codetui.agent.hooks.HookShellProbe;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Pre/Post 挂载：拦截/放行/追加（命令全 sh 内建；RecordingListener 记事件序）。 */
 class ToolEventCallbackHooksTest {
@@ -59,6 +61,10 @@ class ToolEventCallbackHooksTest {
 
     @Test
     void preExit2Blocks_delegateNotCalled_failEventWithReason(@TempDir Path dir) throws Exception {
+        // `>&2` 是 POSIX 重定向；Windows 无 sh/bash 时退到 cmd.exe，这句直接语法错误，
+        // 钩子给不出拒绝文本——测的是平台解释器差异，不是 Pre 拦截语义。
+        assumeTrue(HookShellProbe.isPosix(),
+                "当前解释器为 " + HookShellProbe.label() + "，跳过 POSIX 钩子语法用例");
         HookRegistry reg = registryWith(dir,
                 "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"command\":\"echo 不许跑 >&2; exit 2\"}]}}");
         RecListener l = new RecListener();

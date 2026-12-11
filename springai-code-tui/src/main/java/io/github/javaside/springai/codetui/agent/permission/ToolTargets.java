@@ -62,16 +62,34 @@ public final class ToolTargets {
             JsonNode v = node.get(entry.targetField());
             // Jackson 3 的 asString() 对非文本节点会抛，必须先判 isString
             if (v == null || !v.isString()) {
-                return null;
+                return omittedTarget(toolName, root);
             }
             String raw = v.stringValue();
             if (raw.isBlank()) {
-                return null;                        // 空目标无法核实 → 引擎落保守 ASK
+                return omittedTarget(toolName, root);   // 空白等同于没给
             }
             return entry.pathTarget() ? resolvePath(raw, root) : raw;
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * 目标字段没给时的取值。
+     *
+     * <p>默认是 {@code null}（「无法核实」→ 引擎落保守 ASK）。唯一的例外是
+     * {@link ToolRegistry#defaultsToRoot(String)} 声明的工具：{@code Glob}/{@code Grep} 的
+     * {@code path} 本就是可选参数，工具文档还明确要求模型<b>省略</b>它——省略时它的真实语义是
+     * 「从工作目录开始搜」，与 {@code GlobTool.builder().workingDirectory(root)} 一致。
+     * 当成「不可核实」会让每次搜索都弹审批（且记不下任何规则），见 {@link ToolRegistry} 的说明。
+     *
+     * <p>{@code root} 为 null 时仍返回 null：那是同包单测的无根重载，不能凭空造目标。
+     */
+    private static String omittedTarget(String toolName, Path root) {
+        if (root == null || !ToolRegistry.defaultsToRoot(toolName)) {
+            return null;
+        }
+        return root.normalize().toString();
     }
 
     /**

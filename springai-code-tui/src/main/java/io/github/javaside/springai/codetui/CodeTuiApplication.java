@@ -130,6 +130,9 @@ public class CodeTuiApplication {
         // 多家 provider：谁配了 key 谁 available。至少需一家可用（通常 DeepSeek）。
         // base-url 可选：配了 *_BASE_URL 就覆盖，否则用各家内置默认（便于走代理/私有网关）。
         // 模型清单可选：配了 *_MODELS（逗号分隔，首项为默认模型）就覆盖，否则用各家内置清单。
+        // 状态目录迁移（幂等）：把旧版本写在 <root>/.codetui 里的会话/记忆/偏好复制到用户目录。
+        // 必须早于任何读取（会话仓库、记忆工具、模型偏好），否则第一次启动会看起来「历史全丢了」。
+        io.github.javaside.springai.codetui.agent.storage.CodeTuiHome.ensureProjectState(root);
         TokenUsageAccumulator usageAccumulator = new TokenUsageAccumulator();   // 会话级 token 采集（主/子/摘要共享）
         ProviderRegistry registry;
         try {
@@ -150,7 +153,7 @@ public class CodeTuiApplication {
             return null;
         }
 
-        restoreLastModel(registry, root, notice);                 // 上次用的模型（<root>/.codetui/model.json）
+        restoreLastModel(registry, root, notice);                 // 上次用的模型（~/.codetui/model.json）
         AtomicLong activeTurnId = new AtomicLong();               // 回合计数器，仅 CodingAgent 消费，随装配内移
 
         // 权限引擎：整个进程<b>只有这一个</b>，三处装配点（AgentTools 装饰循环 / buildMemoryTools /
@@ -225,8 +228,9 @@ public class CodeTuiApplication {
         // 这两项，而 headless 调用方手里也没有 main 的局部变量。会话目录扫描只读文件名+mtime（瞬时），
         // 与 main 会话选择段里 catalog/latest 那两次扫描同类，不算新量级的开销。
         boolean wantContinue = hasContinueFlag(args);
-        boolean latestPresent =
-                FileSessionRepository.latestSessionId(root.resolve(".codetui").resolve("sessions")).isPresent();
+        boolean latestPresent = FileSessionRepository
+                .latestSessionId(io.github.javaside.springai.codetui.agent.storage.CodeTuiHome.sessions(root))
+                .isPresent();
 
         // 从此处起装配 runtime/agent 直至 return：init() 已可能拉起子进程，任一装配步骤抛异常也不能
         // 让它们变孤儿（catch 内关闭后原样 rethrow，见方法 javadoc 的资源纪律）。

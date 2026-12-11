@@ -336,6 +336,21 @@ class GoalManagerFuseTest {
     }
 
     @Test
+    void fatalProviderErrorPausesImmediately() {
+        // errorRetry=1：普通错误要连击 2 次才停
+        GoalManager gm = new GoalManager(cfg(10, 2, 1000L, 1, 2, 3), null);
+        gm.activate("g");
+
+        gm.onTurnError(new RuntimeException(
+                "403: Free quota exhausted. To continue accessing the model on a paid basis, "
+                        + "please add funds or disable the \"use free tier only\" mode."));
+
+        assertEquals(GoalPhase.PAUSED, gm.phase(),
+                "额度耗尽重试多少次都是同一个结果，应立刻暂停而不是空转到 errorRetry 次");
+        assertEquals(PauseReason.ERROR, gm.snapshot().pauseReason());
+    }
+
+    @Test
     void evalAndProtocolFailuresIndependent() {
         // EVALUATOR 家族：×evalFailLimit(2) → PAUSED(EVALUATOR)；不碰停滞计数
         GoalManager gm = new GoalManager(cfg(10, 10, 1000L, 1, 2, 3), null);

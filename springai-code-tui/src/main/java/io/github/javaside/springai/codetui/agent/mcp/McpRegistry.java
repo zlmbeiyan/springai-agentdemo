@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.agent.mcp;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import io.github.javaside.springai.codetui.agent.AgentTools;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.media.MediaArtifactStore;
@@ -170,7 +172,8 @@ public final class McpRegistry implements UiChangeSource {
     private McpRegistry(Path root, AgentListener listener, PermissionEngine permissionEngine) {
         this.root = root;
         this.listener = listener;
-        this.mediaStore = new MediaArtifactStore(root.resolve(".codetui").resolve("artifacts"), root);
+        // 与 AgentTools 用同一个 artifacts 目录（用户目录、按项目分区），否则同一张图会存两份
+        this.mediaStore = new MediaArtifactStore(CodeTuiHome.artifacts(root), root);
         this.mediaHandler = new TextReferenceMediaHandler();
         this.permissionEngine = Objects.requireNonNull(permissionEngine,
                 "permissionEngine 不可为 null：漏传等于 MCP 工具全线无权限层");

@@ -16,8 +16,9 @@
 | 能力 | 说明 |
 | --- | --- |
 | 多轮对话 | 流式输出、Markdown 渲染（表格 / 代码块 / 列表），代码块自带复制按钮 |
-| 工具调用 | 读写文件、搜索、执行命令、TodoWrite 等，每次调用一张卡片（运行中 → 完成 / 失败） |
-| 审批与计划 | 权限审批、计划审批、模型反问三类弹窗；可「允许一次 / 本会话允许 / 永久允许 / 拒绝」 |
+| 工具调用 | 读写文件、搜索、执行命令、TodoWrite 等；连续调用合并成一组，一行一次调用（`读取 x 文件`、`执行 xxx`，运行中 → 完成 / 失败），点开可看该次调用的具体入参 |
+| 审批与计划 | 权限审批、计划审批、模型反问三类内联卡片；可「允许一次 / 本会话允许 / 永久允许 / 拒绝」，审批卡只展示要判断的目标、不附原始入参 |
+| 输入 | 回车发送（默认）：`Enter` 发送、`Shift+Enter` 换行，可关掉改为 `Ctrl+Enter` 发送 |
 | 思考过程 | 支持 reasoning 的模型会显示可折叠的思考块，回合结束收起为「已思考」 |
 | 多 provider | DeepSeek、智谱 GLM、通义千问、Anthropic、OpenAI、OpenCode Go，各自独立 key / 端点 / 模型清单 |
 | 会话 | 侧栏切换历史会话，落盘后可恢复 |
@@ -50,7 +51,11 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 
 ### 3. 使用
 
-在工作目录里启动程序，它就在那个目录干活（会话、权限规则、MCP 配置都落在该目录的 `.codetui/` 下）。
+在工作目录里启动程序，它就在那个目录干活。**运行时状态**（会话、记忆、附件、上次用的模型、
+思考强度）落在用户目录 `~/.codetui/`，按项目分区（`~/.codetui/sessions/<项目键>/` 等），
+不再写进工作区；**项目配置**（`permissions.json`、`mcp.json`、`hooks.json`、项目级 skills/agents）
+仍在该目录的 `.codetui/` 下，随仓库分发。旧版本留在工作区 `.codetui/` 里的状态会在首次启动时
+自动复制到用户目录（只复制、不删除）。
 细节见 [springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。
 
 ## 仓库结构

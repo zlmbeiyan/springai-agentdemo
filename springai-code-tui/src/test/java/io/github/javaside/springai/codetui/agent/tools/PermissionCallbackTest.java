@@ -215,8 +215,8 @@ class PermissionCallbackTest {
     }
 
     @Test
-    @DisplayName("建议规则为 null（内置危险检查引发的 ASK）时选「本会话」也不会炸，只是不记规则")
-    void allowSessionWithoutSuggestionStillRuns(@TempDir Path root) throws Exception {
+    @DisplayName("建议规则为 null（内置危险检查引发的 ASK）时选「本会话」：记住精确目标，同一目标不再问")
+    void allowSessionWithoutSuggestionRemembersExactTarget(@TempDir Path root) throws Exception {
         FakeTool tool = new FakeTool("Read");
         PermissionEngine e = engine(root, PermissionMode.DEFAULT);
         List<PermissionRequest> asks = new CopyOnWriteArrayList<>();
@@ -227,9 +227,20 @@ class PermissionCallbackTest {
 
         // 读 ~/.ssh/id_rsa：内置危险检查命中 → askOnly（suggested == null）
         String secret = Path.of(System.getProperty("user.home"), ".ssh", "id_rsa").toString();
-        assertEquals("OK", cb.call("{\"filePath\":\"" + secret.replace("\\", "\\\\") + "\"}", ctx(1L)));
+        String input = "{\"filePath\":\"" + secret.replace("\\", "\\\\") + "\"}";
+        assertEquals("OK", cb.call(input, ctx(1L)));
         assertEquals(1, asks.size());
         assertNull(asks.get(0).suggested(), "内置危险检查引发的 ASK 不该给建议规则");
+
+        // 同一目标再来一次：等价于自动再点一次「允许一次」，不该再问
+        assertEquals("OK", cb.call(input, ctx(1L)));
+        assertEquals(1, asks.size(), "完全相同的目标应被会话内记住，不再重复询问");
+
+        // 换一个目标：仍然要问（记住的是整串目标，不是前缀、不是整个工具）
+        // 用另一条同样命中内置危险检查的路径，否则这条断言会退化成「本来就放行」
+        String other = Path.of(System.getProperty("user.home"), ".aws", "credentials").toString();
+        assertEquals("OK", cb.call("{\"filePath\":\"" + other.replace("\\", "\\\\") + "\"}", ctx(1L)));
+        assertEquals(2, asks.size(), "不同目标必须重新询问，不能按工具整体放行");
     }
 
     // ── 取消与中断 ────────────────────────────────────────────────────

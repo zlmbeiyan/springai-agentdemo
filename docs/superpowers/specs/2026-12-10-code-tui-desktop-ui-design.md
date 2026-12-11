@@ -109,6 +109,11 @@ JavaFX Application Thread
 | `ERROR` | 红色提示条 |
 | `INFO` | 灰色系统行 |
 
+> **后续变更（2026-12-12，工具调用展示）**：`TOOL_START` 不再是「一张卡」——连续调用折进一个
+> 默认收起的分组，一次调用一行「动作 + 具体目标 + 状态」，`TOOL_OK`/`TOOL_FAIL` 并入该行；
+> 行内不显示原始 JSON 入参，点一行才摊开该次调用的具体入参。取舍与实测见
+> [2026-12-12-desktop-tool-group-design.md](2026-12-12-desktop-tool-group-design.md)。
+
 流式生成中：`streaming()` 返回当前累积文本，每帧推给 WebView 的「生成中」节点替换；
 `onTurnComplete` 时固化为一条 `ASSISTANT` 消息。
 
@@ -144,7 +149,10 @@ WebView 的代价是安装包增大约 30 MB、以及 WebKit 启动略慢（首�
 
 ### 6. 输入区与图片
 
-- 输入：JavaFX `TextArea`（多行、Ctrl+Enter 发送、Enter 换行可配），中文 IME 由 JavaFX 原生支持；
+- 输入：JavaFX `TextArea`（多行），中文 IME 由 JavaFX 原生支持；
+  > **后续变更（2026-12-12）**：发送键改为**回车发送默认开**（`Enter` 发送、`Shift+Enter` 换行），
+  > 输入卡片底部有开关，关掉即回到 `Enter` 换行 / `Ctrl+Enter` 发送。不挂 `onInputMethodTextChanged`——
+  > 那个属性会顶掉 `TextInputControl` 的输入法通路，中文输入法下输入框打不进字（实测见 `ComposerPane` 注释）。
 - 忙时提交：调用 `ConversationState.enqueue(msg, skill)` 排队，回合结束自动出队（复用 TUI 语义）；
 - 图片：拖拽 / 剪贴板粘贴 → `ImageAttachmentDetector`（已有 230 行）识别 → 复用现有视觉输入链路；
 - 斜杠命令：输入框前缀 `/` 触发补全列表，命令集合从现有 `CodeTuiView` 的解析逻辑中抽出常量表复用。

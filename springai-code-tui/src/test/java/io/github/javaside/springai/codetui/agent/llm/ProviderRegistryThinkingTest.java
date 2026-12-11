@@ -55,7 +55,8 @@ class ProviderRegistryThinkingTest {
 
     @Test
     void saveFailureKeepsMemory(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve(".codetui"), "not a directory");
+        // 目标位置被目录占住 → 写盘失败，但内存里的选择必须保留
+        Files.createDirectories(ThinkingConfigStore.fileFor(root));
         ProviderRegistry registry = new ProviderRegistry(List.of(new OpenAiProvider("k")), ThinkingConfigStore.load(root));
         ThinkingConfig config = ThinkingConfig.enabledEffort("high");
         assertFalse(registry.updateThinking("openai", "gpt-5.6-sol", config));

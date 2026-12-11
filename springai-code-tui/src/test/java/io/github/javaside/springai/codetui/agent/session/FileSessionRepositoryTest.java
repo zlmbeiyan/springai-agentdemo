@@ -67,6 +67,9 @@ class FileSessionRepositoryTest {
         repo.appendEvent(ev(SID, new UserMessage("用户问题")));
         repo.appendEvent(ev(SID, new SystemMessage("系统提示")));
         repo.appendEvent(ev(SID, new AssistantMessage("纯文本回复")));
+        // 中间插一条 USER：加载时的净化会把相邻的两条 assistant 折叠成一条（厂商要求严格交替），
+        // 本用例验的是「各类型消息逐字往返」，所以用合法的交替形状做样本。
+        repo.appendEvent(ev(SID, new UserMessage("继续")));
         repo.appendEvent(ev(SID, asstCalls("call_a", "call_b")));   // 一次两个 tool_call
         repo.appendEvent(ev(SID, toolResults("call_a", "call_b")));
 
@@ -75,18 +78,19 @@ class FileSessionRepositoryTest {
         List<Message> msgs = reopened.findEvents(SID, EventFilter.all()).stream()
                 .map(SessionEvent::getMessage).toList();
 
-        assertEquals(5, msgs.size(), "全部事件都应被持久化并加载回来");
+        assertEquals(6, msgs.size(), "全部事件都应被持久化并加载回来");
         assertEquals(MessageType.USER, msgs.get(0).getMessageType());
         assertEquals("用户问题", msgs.get(0).getText());
         assertEquals(MessageType.SYSTEM, msgs.get(1).getMessageType());
         assertEquals("纯文本回复", msgs.get(2).getText());
+        assertEquals("继续", msgs.get(3).getText());
         // assistant + tool_calls 逐字还原
-        AssistantMessage am = (AssistantMessage) msgs.get(3);
+        AssistantMessage am = (AssistantMessage) msgs.get(4);
         assertTrue(am.hasToolCalls());
         assertEquals(List.of("call_a", "call_b"), am.getToolCalls().stream().map(AssistantMessage.ToolCall::id).toList());
         assertEquals("{\"x\":1}", am.getToolCalls().get(0).arguments(), "tool_call 参数逐字还原");
         // tool 结果逐字还原
-        ToolResponseMessage trm = (ToolResponseMessage) msgs.get(4);
+        ToolResponseMessage trm = (ToolResponseMessage) msgs.get(5);
         assertEquals(List.of("call_a", "call_b"), trm.getResponses().stream().map(ToolResponseMessage.ToolResponse::id).toList());
         assertEquals("done-call_a", trm.getResponses().get(0).responseData());
     }

@@ -1,5 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,9 +67,14 @@ public final class DesktopSettings {
     private DesktopSettings() {
     }
 
-    /** 默认位置：{@code ~/.codetui/desktop-settings.env}（与 TUI 的 config.env 同目录、不同文件）。 */
+    /**
+     * 默认位置：{@code ~/.codetui/desktop-settings.env}（与 TUI 的 config.env 同目录、不同文件）。
+     *
+     * <p>走 {@link CodeTuiHome#root()} 而不是自己拼 {@code user.home}：这样 {@code -Dcodetui.home}
+     * 能一次性把所有用户级状态挪走（排查、便携安装、测试隔离都靠它）。
+     */
     public static Path defaultFile() {
-        return Path.of(System.getProperty("user.home"), ".codetui", "desktop-settings.env");
+        return CodeTuiHome.root().resolve("desktop-settings.env");
     }
 
     /**

@@ -1,6 +1,8 @@
 // MediaExternalizingCallback.java
 package io.github.javaside.springai.codetui.agent.media;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
@@ -233,14 +235,14 @@ public final class MediaExternalizingCallback implements ToolCallback {
 
     /**
      * artifacts 内内容寻址文件 → 从文件名反解内容哈希；否则按路径哈希。
-     * 判据：父目录是 {@code .codetui/artifacts} 且文件名匹配 {@code <64位hex>.<ext>}。
-     * 目录比较用 {@code toRealPath()}（解符号链接）——{@code resolveInRoot} 返回的就是
-     * 解链后的路径，macOS {@code /tmp → /private/tmp} 场景下不解链会误判。
+     * 判据：父目录是用户目录下的 artifacts（{@code ~/.codetui/artifacts/<项目键>}）且文件名匹配
+     * {@code <64位hex>.<ext>}。目录比较用 {@code toRealPath()}（解符号链接）——
+     * {@code resolveInRoot} 返回的就是解链后的路径，macOS {@code /tmp → /private/tmp} 场景下不解链会误判。
      */
     private String contentHashIfInStore(Path file) {
         Path artifactsDir;
         try {
-            artifactsDir = root.resolve(".codetui").resolve("artifacts").toRealPath();
+            artifactsDir = CodeTuiHome.artifacts(root).toRealPath();
         } catch (java.io.IOException e) {
             return sha256Hex(file.toAbsolutePath().normalize().toString());
         }

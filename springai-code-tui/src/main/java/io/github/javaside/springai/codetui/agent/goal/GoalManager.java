@@ -631,7 +631,13 @@ public final class GoalManager implements UiChangeSource {
             if (phase != GoalPhase.RUNNING) return;
             Throwable root = unwrapRoot(rootCause);
             if (root instanceof EmptyStreamException || root instanceof CancellationException) return;
-            if (++errorStreak > config.errorRetry()) pauseLocked(PauseReason.ERROR);
+            if (io.github.javaside.springai.codetui.agent.llm.ProviderErrors.fatal(root)) {
+                // 额度耗尽 / Key 无效这类错误重试多少次都是同一个结果：立刻暂停，
+                // 别按 errorRetry 空转三轮（用户看到的是「又报了两遍错才停」）
+                pauseLocked(PauseReason.ERROR);
+            } else if (++errorStreak > config.errorRetry()) {
+                pauseLocked(PauseReason.ERROR);
+            }
             version = changed();
         }
         publish(version);

@@ -43,6 +43,9 @@ class SessionEventsTest {
     private static void assertNoOrphans(List<SessionEvent> events) {
         Set<String> open = new HashSet<>();
         for (SessionEvent e : events) {
+            if (!e.hasMessage()) {
+                continue;               // 压缩边界等非消息事件：不参与 tool 配平
+            }
             Message m = e.getMessage();
             if (m instanceof AssistantMessage am && am.hasToolCalls()) {
                 am.getToolCalls().forEach(tc -> open.add(tc.id()));
@@ -53,6 +56,93 @@ class SessionEventsTest {
             }
         }
         assertTrue(open.isEmpty(), "残留悬空 tool_calls：" + open);
+    }
+
+    /** 压缩边界事件（无消息）：它插在调用与结果之间，正是真实坏会话里观测到的位置。 */
+    private static SessionEvent boundary() {
+        return SessionEvent.builder().sessionId("s")
+                .type(org.springframework.ai.session.EventType.of("COMPACTION")).build();
+    }
+
+    @Test
+    void repairsToolCallsInterruptedByCompactionBoundary() {
+        // 实测坏形状（用户会话 20261211T154731-4987bd.json）：
+        // asst(toolCalls a,b) → COMPACTION 边界 → user → asst(正文) → tool(a,b)
+        // id 全对得上，所以孤儿清理放过它；但 tool 结果没有紧跟声明的 assistant → DeepSeek 400。
+        List<SessionEvent> in = List.of(
+                ev(new UserMessage("q")),
+                ev(new AssistantMessage("先看看")),
+                ev(asstCalls("a", "b")),
+                boundary(),
+                ev(new UserMessage("插一句")),
+                ev(new AssistantMessage("这是插话的回答")),
+                ev(toolResults("a", "b")),
+                ev(new UserMessage("继续")));
+
+        List<SessionEvent> out = SessionEvents.sanitize(in);
+
+        assertNoOrphans(out);
+        assertTrue(out.stream().noneMatch(e -> e.hasMessage()
+                        && e.getMessage() instanceof AssistantMessage am && am.hasToolCalls()),
+                "被打断的调用必须被剥掉，否则每次请求都 400：" + out.size());
+        assertEquals(6, out.size(), "空正文的 assistant 与被孤立的 tool 结果都该消失");
+        assertTrue(out.stream().anyMatch(e -> e.hasMessage()
+                        && "这是插话的回答".equals(e.getMessage().getText())),
+                "插话的回答不能丢");
+    }
+
+    @Test
+    void collapsesConsecutiveAssistantsAfterBoundary() {
+        // 实测坏形状：压缩边界之后「assistant 正文」紧跟「assistant 带 tool_calls」——
+        // 连续同角色同样被 DeepSeek 拒收，但合并会动事件 id，只能动边界之后那段。
+        List<SessionEvent> in = List.of(
+                ev(new UserMessage("q1")),
+                boundary(),
+                ev(new UserMessage("q2")),
+                ev(new AssistantMessage("这是回答")),
+                ev(asstCalls("a")),
+                ev(toolResults("a")));
+
+        List<SessionEvent> out = SessionEvents.sanitize(in);
+
+        assertEquals(5, out.size(), "两条 assistant 应合并成一条（6 条输入 → 5 条）：" + out.size());
+        AssistantMessage merged = (AssistantMessage) out.get(3).getMessage();
+        assertEquals("这是回答", merged.getText(), "正文不能丢");
+        assertTrue(merged.hasToolCalls(), "调用要保留，否则后面的 tool 结果变孤儿");
+        assertEquals("a", merged.getToolCalls().get(0).id());
+        assertNoOrphans(out);
+    }
+
+    @Test
+    void keepsPrefixBeforeBoundaryUntouched() {
+        // 边界之前的事件被 boundary payload 按 id 引用，合并会让引用悬空——那段必须原样不动
+        List<SessionEvent> in = List.of(
+                ev(new UserMessage("q1")),
+                ev(new AssistantMessage("答一")),
+                ev(new AssistantMessage("答二")),
+                boundary(),
+                ev(new UserMessage("q2")));
+
+        List<SessionEvent> out = SessionEvents.sanitize(in);
+
+        assertEquals(5, out.size(), "边界之前的连续 assistant 不能折叠：" + out.size());
+        assertSame(in, out, "无改动时保持同一引用");
+    }
+
+    @Test
+    void keepsAssistantTextWhenStrippingDanglingToolCalls() {
+        List<SessionEvent> in = List.of(
+                ev(new UserMessage("q")),
+                ev(AssistantMessage.builder().content("我来查一下")
+                        .toolCalls(List.of(new AssistantMessage.ToolCall("a", "function", "T", "{}"))).build()),
+                ev(new UserMessage("等等")),
+                ev(toolResults("a")));
+
+        List<SessionEvent> out = SessionEvents.sanitize(in);
+
+        assertNoOrphans(out);
+        assertEquals(3, out.size(), "孤立的 tool 结果丢弃：" + out.size());
+        assertEquals("我来查一下", out.get(1).getMessage().getText(), "正文要保留，只剥调用");
     }
 
     @Test

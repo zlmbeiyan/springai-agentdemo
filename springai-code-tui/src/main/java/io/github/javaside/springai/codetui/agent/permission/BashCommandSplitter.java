@@ -53,7 +53,13 @@ public final class BashCommandSplitter {
     private static final Set<String> READ_ONLY = Set.of(
             "ls", "cat", "head", "tail", "grep", "wc", "pwd", "echo",
             "which", "stat", "du", "df", "date", "whoami", "uname", "printenv",
-            "cmp", "basename", "dirname", "realpath");
+            "cmp", "basename", "dirname", "realpath",
+            // 目录切换不落盘：cd / pushd / popd 只改当前 shell 的工作目录。
+            // 多段命令里它常是第一段（实测 `cd /d "F:\..." & type ... & dir ...` 整条被拒，
+            // 就因为第一段 cd 不在白名单，用户每次都要点一次「允许一次」）。
+            "cd", "pushd", "popd",
+            // Windows 下的只读命令：桌面端用户大量在用 cmd 语法，这些只读不写。
+            "dir", "type", "where", "findstr", "more");
 
     /**
      * git 的只读子命令。
@@ -236,7 +242,21 @@ public final class BashCommandSplitter {
         if (PermissionRule.hasShellSeparator(segment)) {
             return false;
         }
-        return !hasUnquotedRedirection(segment);
+        return !hasUnquotedRedirection(stripNullDeviceRedirects(segment));
+    }
+
+    /** 空设备重定向（{@code 2>nul} / {@code >/dev/null} 等）：丢弃输出，不落盘，不算副作用。 */
+    private static final java.util.regex.Pattern NULL_DEVICE_REDIRECT =
+            java.util.regex.Pattern.compile("(?i)\\d?>>?\\s*(nul|/dev/null|\\\\dev\\\\null)\\b");
+
+    /**
+     * 去掉指向空设备的重定向，只留下真正会落盘的那些。
+     *
+     * <p>原先「任何重定向都算副作用」，于是 {@code dir /b ... 2>nul} 这种纯读取也被判非只读、
+     * 每次都弹审批。空设备写进去就丢了，与「写到文件」不是一回事，按后者处理只会制造噪音。
+     */
+    private static String stripNullDeviceRedirects(String segment) {
+        return NULL_DEVICE_REDIRECT.matcher(segment).replaceAll(" ");
     }
 
     /** 段内是否有引号外的 {@code >} / {@code <}（引号里的 {@code grep 'a>b'} 不算）。 */

@@ -1,5 +1,7 @@
 package io.github.javaside.springai.codetui.agent.thinking;
 
+import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.StreamReadFeature;
@@ -53,8 +55,14 @@ public final class ThinkingConfigStore {
         }
     }
 
+    /**
+     * 配置路径：{@code ~/.codetui/thinking.json}（用户级，跨项目共用）。
+     *
+     * <p>思考强度是「这台机器上这个用户对某个模型的偏好」，不是项目事实；{@code root}
+     * 不再参与解析，保留参数只为不破坏既有调用方签名。
+     */
     public static Path fileFor(Path root) {
-        return root.resolve(".codetui").resolve("thinking.json");
+        return CodeTuiHome.thinkingFile();
     }
 
     public synchronized ThinkingConfig get(String providerId, String modelId) {

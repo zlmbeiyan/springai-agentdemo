@@ -73,7 +73,22 @@ public final class ToolRegistry {
         put("MemoryRename",     ToolCategory.INTERNAL, "oldPath", false);   // 入参是 oldPath/newPath，没有 path
     }
 
+    /**
+     * 目标字段<b>可省略</b>的工具：省略即「用工作目录」。
+     *
+     * <p>这不是猜的——{@code GlobTool} 的参数说明（{@code javap -v} 常量池 #354）明确要求模型
+     * 「Omit this field to use the default directory」，{@code GrepTool} 同源同约定。把它们当
+     * 「目标不可核实」会让每次搜索都退化成人工审批，且 {@code askOnly} 不带建议规则，
+     * 面板上「本会话 / 永久」点了也记不下东西——实测就是「Glob 每次都问、选了不生效」。
+     */
+    private static final Set<String> OPTIONAL_PATH_DEFAULT_ROOT = Set.of("Glob", "Grep");
+
     private ToolRegistry() {
+    }
+
+    /** 该工具的目标字段缺省时是否按项目根处理（见 {@link #OPTIONAL_PATH_DEFAULT_ROOT}）。 */
+    public static boolean defaultsToRoot(String toolName) {
+        return OPTIONAL_PATH_DEFAULT_ROOT.contains(toolName);
     }
 
     /** 查登记；未登记返回 UNKNOWN 兜底条目（目标字段为 null，判定目标改用整串入参）。 */

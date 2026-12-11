@@ -54,7 +54,6 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 | --- | --- |
 | `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe |
 | `springai-code-tui` | agent 核心 + 终端界面（工具循环、审批、会话、子 Agent），桌面端只换界面层 |
-| `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，`code-tui` compile 依赖，不发布到远程仓库 |
 
 ## 开发

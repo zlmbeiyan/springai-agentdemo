@@ -55,8 +55,6 @@
     </issueManagement>
 
     <modules>
-        <!-- 公共组件：模型配置加载 + 对话模型工厂 -->
-        <module>springai-model-config</module>
         <!-- 构建辅助：TamboUI 兼容层/shadow，code-tui compile 依赖，不发布到远程仓库 -->
         <module>springai-tamboui-inline-patch</module>
         <!-- agent 核心 + 终端界面（桌面端复用其 agent 链路与 ConversationState） -->

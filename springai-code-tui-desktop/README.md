@@ -44,20 +44,20 @@ mvn -pl springai-code-tui-desktop dependency:build-classpath -Dmdep.outputFile=t
 
 ```bash
 # macOS / Linux
-java -cp "springai-code-tui-desktop/target/classes:springai-code-tui/target/classes:springai-model-config/target/classes:springai-tamboui-inline-patch/target/classes:$(cat springai-code-tui-desktop/target/cp.txt)" \
+java -cp "springai-code-tui-desktop/target/classes:springai-code-tui/target/classes:springai-tamboui-inline-patch/target/classes:$(cat springai-code-tui-desktop/target/cp.txt)" \
      io.github.javaside.springai.codetui.desktop.DesktopMain
 ```
 
 ```powershell
 # Windows PowerShell
 $cp = "springai-code-tui-desktop\target\classes;springai-code-tui\target\classes;" +
-      "springai-model-config\target\classes;springai-tamboui-inline-patch\target\classes;" +
+      "springai-tamboui-inline-patch\target\classes;" +
       (Get-Content springai-code-tui-desktop\target\cp.txt -Raw).Trim()
 java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 ```
 
-**三个兄弟模块（`code-tui` / `model-config` / `tamboui-inline-patch`）的 `target\classes` 必须排在
-`cp.txt` 前面**：`cp.txt` 里这几项解析到的是本地仓库里的旧 jar（`-am` 只保证构建顺序，并不安装到
+**两个兄弟模块（`code-tui` / `tamboui-inline-patch`）的 `target\classes` 必须排在
+`cp.txt` 前面**：`cp.txt` 里这两项解析到的是本地仓库里的旧 jar（`-am` 只保证构建顺序，并不安装到
 本地仓库），不含你刚改的代码；不覆盖就会出现「改了没生效」或 `NoSuchMethodError`。
 
 日常开发更省事的做法是直接打包成可执行程序（见下节），一次打包、双击运行。

@@ -21,7 +21,6 @@ Spring AI 的**编码智能体桌面客户端**（Apache-2.0），主线是 Spri
 | `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
 | `springai-code-tui` | agent 核心 + 终端界面（工具循环、审批、会话、子 Agent、TamboUI 视图）；绝大多数测试在这里 | 全量 |
 | `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，`code-tui` compile 依赖，**不发布到远程仓库** | 有 |
-| `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂 | 无 |
 
 读 code-tui 源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
 入手（按功能列「入口 → 关键类 → 实现要点」）。

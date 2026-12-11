@@ -6,33 +6,30 @@
 
 ## 项目概览
 
-Java 后端开发者从零学会 Agent 开发的教学项目（Apache-2.0），主线是 Spring AI 2.0：
-前五个模块按学习路线递进（对话 → 工具/记忆/循环 → Boot 自动装配 → 终端界面 → TUI 框架），
-第六个模块 `springai-code-tui` 把全部知识组装成一个近三万行的生产级命令行编码智能体。
+Spring AI 的**编码智能体桌面客户端**（Apache-2.0），主线是 Spring AI 2.0：
+界面层是 `springai-code-tui-desktop`（JavaFX），agent 链路（工具循环、审批、会话、子 Agent）
+复用 `springai-code-tui`，两者之间只隔一层 `AgentListener` 接缝。桌面端用 `jpackage`
+打成自包含 exe（内含 JRE）。
 
-- 技术栈：Java 17、Maven 3.9+、Spring AI 2.0.x（BOM 统一版本；core/agent 模块**不用** Spring Boot）。
+- 技术栈：Java 17、Maven 3.9+、Spring AI 2.0.x（BOM 统一版本；这些模块**都不用** Spring Boot）。
 - 文档语言：中文（注释、错误消息、提交正文均为中文，这是仓库常态）。
 
 ## 仓库结构
 
 | 模块 | 角色 | 测试 |
 | --- | --- | --- |
-| `springai-core-demo` | 第①步：原始 API（对话/模板/流式/结构化输出/RAG） | 无 |
-| `springai-agent-demo` | 第②步：`@Tool` 工具调用、会话课程六课（会话基础 / 事件过滤 / 接入 ChatClient / 压缩 / 召回 / 自定义事件，即 Session Memory；按官方文档页序；第 3、4、8 课不调模型）、多步 Agent | 少量 |
-| `springai-boot-demo` | 第③步：Spring Boot starter 自动装配 + MCP + 会话落库（JDBC） | 无 |
-| `springai-jline-demo` | 第④步：JLine 3 终端基础 | 无 |
-| `springai-tamboui-demo` | 第⑤步：TamboUI 终端 UI 框架入门课程（八课递进：创建→渲染模型→文本→组件→布局→事件→DSL→行内，衔接 code-tui 视图） | 少量 |
-| `springai-code-tui` | 第⑥步：编码智能体（主要开发阵地，绝大多数测试在这里） | 全量 |
-| `springai-code-tui-desktop` | 桌面端：code-tui 的 JavaFX 前端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
-| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
-| `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂，`core` / `agent` 共用 | 无 |
+| `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
+| `springai-code-tui` | agent 核心 + 终端界面（工具循环、审批、会话、子 Agent、TamboUI 视图）；绝大多数测试在这里 | 全量 |
+| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，`code-tui` compile 依赖，**不发布到远程仓库** | 有 |
+| `springai-model-config` | 公共组件：`model-config.yml` 加载 + 对话模型工厂 | 无 |
 
 读 code-tui 源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
 入手（按功能列「入口 → 关键类 → 实现要点」）。
 
 ## 构建与测试命令
 
-**测试命令必须带模块作用域与 `-am`，整仓 `mvn test` 会被空 demo 模块打挂，禁止使用：**
+**测试命令必须带模块作用域与 `-am`**（整仓 `mvn test` 会把四个模块的全量用例一起跑，
+反馈慢、失败噪音大；定位问题一律用模块作用域）：
 
 ```bash
 # 全量测试（code-tui 及其依赖）

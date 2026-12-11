@@ -27,8 +27,8 @@ surefire 默认视为失败（`No tests matching pattern "SomeTest" were execute
 兄弟模块上就断了。该参数只放宽「`-Dtest` 模式没有匹配到任何测试」这一种错误，**不吞**断言
 失败、编译失败、运行时异常——实测（2026-08-15）改坏断言后带此参数照样 `BUILD FAILURE`。
 
-**不要用整仓 `mvn test`** —— 仓库里有几个空的 demo 模块会让它失败。这条也别指望
-`surefire.failIfNoSpecifiedTests` 来救：它只作用于带 `-Dtest` 的调用，对整仓失败无效。
+**别用整仓 `mvn test`** —— 它会把四个模块的全量用例一起跑，反馈慢、失败噪音大；定位问题一律
+加模块作用域。这条也别指望 `surefire.failIfNoSpecifiedTests` 来救：它只作用于带 `-Dtest` 的调用。
 
 打发布包：
 

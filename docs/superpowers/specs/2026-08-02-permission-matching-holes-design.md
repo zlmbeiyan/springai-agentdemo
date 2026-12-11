@@ -267,7 +267,7 @@ Windows 上创建符号链接可能需要特权 → 用 `Assumptions` 跳过而�
 | `agent/permission/PermissionConfigWriter.java` | 新增 `remove` |
 | `ui/CodeTuiView.java` | `/permissions` 改交互面板 + 删除确认 |
 | `CodeTuiApplication.java` | 过宽 root 的启动提示 |
-| `README.md` / `SECURITY.md` | 已知限制随修复更新 |
+| `README.md` / `../../SECURITY.md` | 已知限制随修复更新 |
 
 `PermissionRule.java` **不改**——这是 §1.1 选 A 的直接收益。
 

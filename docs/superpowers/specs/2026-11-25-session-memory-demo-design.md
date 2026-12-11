@@ -410,7 +410,7 @@ agent-demo 新增测试（与现有 `TodoWriteToolDemoTest` 同目录），测�
 | `describeEventShowsIndexRoleTimeAndText` | 渲染 | 精确字符串；`COMPACTION` 事件不显示正文 |
 
 条数与 id 都断言具体值，不用 `>=`；「id 与文本逐一相同」用来杀死「压缩其实改写了日志」这类反向改动。
-变异测试按 `CONTRIBUTING.md`：改坏实现确认变红，再改回来，工作树干净。
+变异测试按 `../../CONTRIBUTING.md`：改坏实现确认变红，再改回来，工作树干净。
 
 boot-demo 不加测试（§4）。它的证据是两份真机输出：首次运行（已有 0 条、第一问答「不知道」）与再次运行
 （已有 N 条、第一问答出 A1024），贴进 README 与本设计的「实施记录」。

@@ -8,8 +8,8 @@
 
 **[⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)** ·
 [变更日志](CHANGELOG.md) ·
-[参与贡献](CONTRIBUTING.md) ·
-[安全策略](SECURITY.md)
+[参与贡献](docs/CONTRIBUTING.md) ·
+[安全策略](docs/SECURITY.md)
 
 ## 能做什么
 
@@ -59,26 +59,25 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 | --- | --- |
 | `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端，唯一交互入口（复用 agent 核心与 `agent.state.ConversationState`），jpackage 打自包含 exe |
 | `springai-code-tui` | agent 核心库（装配、工具、会话、权限、子 agent；TUI 与 headless 已移除） |
-| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，不发布到远程仓库 |
 
 ## 开发
 
 ```bash
-# 测试（务必带 -pl 与 -am：inline-patch 不在远程仓库，不带 -am 会去 Central 解析然后失败）
+# 测试（-am 保证顺带构建 desktop 依赖的核心库，否则会用本地仓库里的旧 jar）
 mvn -pl springai-code-tui-desktop -am test
 
 # 只重跑打包（改的是资源 / CSS / JS）
 powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1 -SkipBuild
 ```
 
-- 贡献约定、打包脚本的四个坑：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 贡献约定、打包脚本的四个坑：[CONTRIBUTING.md](docs/CONTRIBUTING.md)
 - 给 AI 编码智能体的项目说明：[AGENTS.md](AGENTS.md)
 - code-tui 源码导览：[springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
 - 历史发版说明：[docs/release-notes](docs/release-notes)
 
 ## 安全
 
-- 安全漏洞请**不要开公开 issue**，见 [SECURITY.md](SECURITY.md)。
+- 安全漏洞请**不要开公开 issue**，见 [SECURITY.md](docs/SECURITY.md)。
 - 桌面端**没有沙箱**：agent 能以你的权限读写文件、执行命令。这是已知且被接受的风险，不作为漏洞受理。
 
 ## 许可
@@ -87,4 +86,4 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1 -SkipBuild
 桌面端发布包会分发第三方 jar，故包内随附 `LICENSE` 与 `NOTICE`。
 
 按 Apache 2.0 的「AS IS」条款不提供任何担保——agent 开放了本机文件系统与 shell 的实质性访问，
-且**不是安全沙箱**，请先读 [SECURITY.md](SECURITY.md) 与桌面端 README 的「安全声明」。
+且**不是安全沙箱**，请先读 [SECURITY.md](docs/SECURITY.md) 与桌面端 README 的「安全声明」。

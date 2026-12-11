@@ -9,26 +9,25 @@
 
 ## 构建与测试
 
-**测试命令必须带模块作用域与 `-am`：**
+**定位问题用模块作用域：**
 
 ```bash
-mvn -pl springai-code-tui -am test                                                       # 全量
-mvn -pl springai-code-tui -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false   # 单个类
+mvn -pl springai-code-tui test                    # code-tui 全量
+mvn -pl springai-code-tui test -Dtest='SomeTest'   # 单个类
 ```
 
-`-am` 不可省：`springai-code-tui` 依赖同仓库的兄弟模块 `springai-tamboui-inline-patch`
-（compile 依赖），而它**不发布到任何远程仓库**。不带 `-am` 时只有本地 `~/.m2` 恰好装过
-同一版本才跑得通——版本一升级或换个干净机器就会报
-`Could not resolve dependencies ... springai-tamboui-inline-patch`。
+桌面端带 `-am`（它依赖同仓库的 `springai-code-tui`，不带会取本地仓库里的旧 jar）：
 
-单类命令的 `-Dsurefire.failIfNoSpecifiedTests=false` **同样不可省**：`-Dtest` 是全局系统
+```bash
+mvn -pl springai-code-tui-desktop -am test
+mvn -pl springai-code-tui-desktop -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+带 `-am` 的单类命令里，`-Dsurefire.failIfNoSpecifiedTests=false` **不可省**：`-Dtest` 是全局系统
 属性，`-am` 拉进 reactor 的兄弟模块也会用 `SomeTest` 去匹配它自己的测试目录，匹配不到时
 surefire 默认视为失败（`No tests matching pattern "SomeTest" were executed`），整个构建在
 兄弟模块上就断了。该参数只放宽「`-Dtest` 模式没有匹配到任何测试」这一种错误，**不吞**断言
 失败、编译失败、运行时异常——实测（2026-08-15）改坏断言后带此参数照样 `BUILD FAILURE`。
-
-**别用整仓 `mvn test`** —— 它会把四个模块的全量用例一起跑，反馈慢、失败噪音大；定位问题一律
-加模块作用域。这条也别指望 `surefire.failIfNoSpecifiedTests` 来救：它只作用于带 `-Dtest` 的调用。
 
 `springai-code-tui` 现在是库（agent 核心），不再产出命令行发行包；可分发产物只有桌面端，见下节。
 
@@ -51,7 +50,7 @@ JDK 里，`.sh` 在未设 `JAVA_HOME` 时会退回 `PATH` 上的 `jpackage`）�
 `setx` / `export` 命令，不做目录扫描。
 
 脚本参数（`-Mvn` / `-Jdk` 只是临时覆盖，日常靠 PATH 与 `JAVA_HOME`）、产物结构和已知限制见
-[springai-code-tui-desktop/README.md](springai-code-tui-desktop/README.md)。下面是它等价的手工步骤。
+[springai-code-tui-desktop/README.md](../springai-code-tui-desktop/README.md)。下面是它等价的手工步骤。
 
 ```bash
 # 1. 构建（-am 顺带产出最新的 springai-code-tui.jar）
@@ -145,7 +144,7 @@ mvn -pl springai-code-tui -am test -Dtest='McpRegistryNotificationTest' -Dsurefi
 
 ## 改动流程
 
-较大的改动（新功能、跨多文件的重构）请按仓库既有节奏走，产物都在 `docs/superpowers/` 下：
+较大的改动（新功能、跨多文件的重构）请按仓库既有节奏走，产物都在 `superpowers` 下：
 
 1. **设计**：`docs/superpowers/specs/YYYY-MM-DD-<主题>-design.md` —— 写清目标、非目标、已核准的事实依据、被淘汰的备选及理由。
 2. **计划**：`docs/superpowers/plans/YYYY-MM-DD-<主题>.md` —— 拆成小任务，每个任务写清「先写失败的测试 → 跑到红 → 最小实现 → 跑到绿 → 提交」。
@@ -155,12 +154,12 @@ mvn -pl springai-code-tui -am test -Dtest='McpRegistryNotificationTest' -Dsurefi
 
 ## 发布
 
-发版说明写在 `docs/release-notes/vX.Y.Z.md`，`CHANGELOG.md` 只加一行索引。
+发版说明写在 `docs/release-notes/vX.Y.Z.md`，`../CHANGELOG.md` 只加一行索引。
 
 **说明里的链接一律写相对路径**（`(v1.7.0.md)`、`(../../LICENSE)`）。这是唯一在四个环境里
 都成立的写法：仓库文件视图、本地编辑器、以及仓库将来搬到任何别的托管站。
 
-**但 GitHub Release 页面解析不了相对路径**——它不在 `docs/release-notes/` 这个目录下，
+**但 GitHub Release 页面解析不了相对路径**——它不在 `release-notes` 这个目录下，
 `(v1.7.0.md)` 在那里一律 404。所以别为了 Release 页面把源文件改成绝对 URL（那等于为一个
 渲染环境赔掉另外三个，而且把 `github.com/<owner>/<repo>` 焊死在文档里）。转换交给发布脚本，
 它在发布那一刻做替换，仓库里的文件一个字都不动，仓库地址从 `git remote get-url origin` 推导：

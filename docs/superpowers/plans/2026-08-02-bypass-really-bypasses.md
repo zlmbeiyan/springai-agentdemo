@@ -54,7 +54,7 @@
 | `agent/AgentListener.java` | 新增 `onGuardrailBypassed(long, String)` 默认空实现 |
 | `ui/ConversationState.java` | 累积本回合的留痕，`onTurnComplete` 时汇总 |
 | `springai-code-tui/README.md` | 更正「内置底线 BYPASS 也盖不住」的表述 |
-| `SECURITY.md` | 同上 |
+| `../../SECURITY.md` | 同上 |
 
 **刻意不改**：`docs/release-notes/v1.6.0.md`（见上）、`CHANGELOG.md`（纯发版索引，等发版再进）、`permission_smoke.py`（它里面的 BYPASS 断言是「不带启动参数时循环里不该出现 BYPASS」，与本次无关——**先自己 grep 确认**，若确实无关就别动）。
 
@@ -461,7 +461,7 @@ flush 后清空。
 
 **Files:**
 - Modify: `springai-code-tui/README.md`
-- Modify: `SECURITY.md`
+- Modify: `../../SECURITY.md`
 
 #### ⚠️ 不许改的
 
@@ -478,7 +478,7 @@ grep -rn "BYPASS\|dangerously-skip-permissions\|内置底线\|盖不住" \
 至少这几处会命中（**先看实际措辞再改，别按我的描述猜**）：
 - README 里「内置底线（任何 allow 规则与 BYPASS 都盖不住）」这类说法
 - README 里「`--dangerously-skip-permissions`（**但 deny 规则与内置底线在该模式下仍然生效**）」这类括注
-- `SECURITY.md` 的「已知且被接受的风险」一节可能提到权限层
+- `../../SECURITY.md` 的「已知且被接受的风险」一节可能提到权限层
 
 - [ ] **Step 2: 改 README**
 
@@ -490,7 +490,7 @@ grep -rn "BYPASS\|dangerously-skip-permissions\|内置底线\|盖不住" \
 
 再补一句留痕：BYPASS 放行内置底线时会打一行，回合末汇总，**方便你回来时看到不在期间发生了什么**。
 
-- [ ] **Step 3: 改 `SECURITY.md`**
+- [ ] **Step 3: 改 `../../SECURITY.md`**
 
 在「已知且被接受的风险」一节加/改一条，说清：
 

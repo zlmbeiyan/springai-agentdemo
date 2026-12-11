@@ -34,7 +34,7 @@
 
 最后一条是坑：`b"\x1b[90m"` 子串断言在真实字节流里**恒为 0 次**（实测 v1.14.0 流式 422KB 中 `ESC[90m` 出现 0 次、`ESC[0;90m` 出现 276 次），照那样写就是一条永远绿的假测试。
 
-**验证命令**（来自 `CONTRIBUTING.md`，`-am` 不可省——`springai-code-tui` 依赖同仓库的 `springai-tamboui-inline-patch`）：
+**验证命令**（来自 `../../CONTRIBUTING.md`，`-am` 不可省——`springai-code-tui` 依赖同仓库的 `springai-tamboui-inline-patch`）：
 
 ```bash
 mvn -pl springai-code-tui -am test -Dtest='ThemeContrastTest' -Dsurefire.failIfNoSpecifiedTests=false

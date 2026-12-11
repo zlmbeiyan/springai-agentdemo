@@ -41,7 +41,7 @@
 | `ui/CodeTuiView.java` | 改 | `/permissions` 改交互面板 + 删除确认 |
 | `CodeTuiApplication.java` | 改 | 过宽 root 的启动提示 |
 | `src/test/resources/scripts/permission_smoke.py` | 改 | `/permissions` 面板的实机断言 |
-| `README.md` / `SECURITY.md` | 改 | 已知限制随修复更新 |
+| `README.md` / `../../SECURITY.md` | 改 | 已知限制随修复更新 |
 
 **职责边界**：`BashCommandSplitter` 只做**词法**（哪些 token 长得像路径），`PermissionEngine` 做**策略**（这些路径在不在工作区内）。root 是引擎才有的知识，不下沉到 splitter。
 
@@ -1647,7 +1647,7 @@ git commit -m "feat(code-tui): /permissions 改交互面板，可删规则且删
 **Files:**
 - Modify: `springai-code-tui/src/test/resources/scripts/permission_smoke.py`
 - Modify: `springai-code-tui/README.md`
-- Modify: `SECURITY.md`
+- Modify: `../../SECURITY.md`
 
 **跑法**（改完**必须重新 package**，否则跑的是旧 jar）：
 
@@ -1702,7 +1702,7 @@ Expected: `SMOKE PASS`，且包含你新加的 `OK:` 行。
   改成「工作区内的文件操作」——现在它属实了
 - 「判定顺序」表下补一句：过宽工作区（`/` 或家目录的严格祖先）时「工作区内」不再作为豁免依据，启动时有提示
 
-`SECURITY.md`：
+`../../SECURITY.md`：
 
 - 「权限层的已知弱点」里删掉「路径匹配区分大小写…deny 方向会漏」「不解析符号链接」两句
 - **补一句新的诚实声明**：直接在 `$HOME` 下运行时，「家目录豁免」仍使「系统位置」检查对整个家目录失效——

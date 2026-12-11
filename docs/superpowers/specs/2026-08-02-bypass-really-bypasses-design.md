@@ -128,7 +128,7 @@ default void onGuardrailBypassed(long turnId, String what) { }
 | `PermissionEngine.decide` | BYPASS 在第 6 步 | 提到第 1 步之后 |
 | 放行文案 | 「BYPASS 模式已跳过权限检查（deny 规则与内置危险检查仍然生效）」 | 改为「（deny 规则仍然生效）」 |
 | `springai-code-tui/README.md` | 明写「内置底线任何 allow 与 BYPASS 都盖不住」 | 更正 |
-| `SECURITY.md` | 同上 | 更正 |
+| `../../SECURITY.md` | 同上 | 更正 |
 | 既有单测 / `permission_smoke.py` | 断言当前行为 | **反转断言** |
 | **`docs/release-notes/v1.6.0.md`** | 已发布，写着「deny 规则与内置底线在该模式下仍然生效，这是刻意的」 | **不改**，见 §4.1 |
 

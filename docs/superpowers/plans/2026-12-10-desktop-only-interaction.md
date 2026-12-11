@@ -74,7 +74,7 @@
 **Files:**
 - Modify: `README.md`（第 6 步与运行方式改为桌面端）
 - Modify: `AGENTS.md`（模块表、构建命令、桌面端定位）
-- Modify: `CONTRIBUTING.md`（去掉 TUI/headless 的测试与打包说明）
+- Modify: `../../CONTRIBUTING.md`（去掉 TUI/headless 的测试与打包说明）
 - Modify: `springai-code-tui/README.md`（改为「库 + 桌面端入口」说明）
 - Modify: `springai-code-tui/docs/implementation-map.md`（顶部加一句：TUI 已移除，本文档保留为历史实现索引）
 

@@ -351,7 +351,7 @@ getActiveMessages → getEvents(id, EventFilter.all()) → compact → delete`�
 | `SessionRecallDemoTest`（改） | `recallFindsEventsOutsideTheView` 增加 `run.codeHits()` 两条且首条为 USER 含「海棠」 |
 | `AgentDemoApplicationTest`（改） | 期望 `1..13` 与新的类名列表；弃用标题下标 1 与 9；新增 `lessonsWithoutModelNeedNoChatClient`：第 3 / 4 / 8 课用无参构造也能 `run()` |
 
-变异测试按 `CONTRIBUTING.md`：每个新用例至少一次「改坏实现 → 变红 → 改回」。计划里逐条列出变异点。
+变异测试按 `../../CONTRIBUTING.md`：每个新用例至少一次「改坏实现 → 变红 → 改回」。计划里逐条列出变异点。
 
 ## 8. 文档同步清单
 

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 本文件是给在本仓库工作的 AI 编码智能体（Claude Code、Codex、CodeTui 桌面端等）的项目指令，
-约定与 [CONTRIBUTING.md](CONTRIBUTING.md) 一致；该文档始终是更权威的细节来源，冲突时以它为准。
+约定与 [CONTRIBUTING.md](docs/CONTRIBUTING.md) 一致；该文档始终是更权威的细节来源，冲突时以它为准。
 桌面端启动时由 agent 核心读取并注入本文件（项目级一层）。
 
 ## 项目概览
@@ -20,33 +20,31 @@ Spring AI 的**编码智能体桌面客户端**（Apache-2.0），主线是 Spri
 | --- | --- | --- |
 | `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端，唯一交互入口（复用 agent 核心与 `agent.state.ConversationState`），jpackage 打自包含 exe；模型 key 优先取界面「设置」，环境变量打底 | 少量 |
 | `springai-code-tui` | agent 核心库（装配、工具、会话、权限、子 agent；TUI/headless 已移除）；绝大多数测试在这里 | 全量 |
-| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，**不发布到远程仓库** | 有 |
 
 读 agent 核心源码从 [springai-code-tui/docs/implementation-map.md](springai-code-tui/docs/implementation-map.md)
 入手（按功能列「入口 → 关键类 → 实现要点」；其中 TUI 相关章节已随终端形态移除，保留为历史索引）。
 
 ## 构建与测试命令
 
-**测试命令必须带模块作用域与 `-am`**（整仓 `mvn test` 会把四个模块的全量用例一起跑，
-反馈慢、失败噪音大；定位问题一律用模块作用域）：
+**定位问题一律用模块作用域**（反馈快、失败噪音小）：
 
 ```bash
-# 全量测试（code-tui 及其依赖）
-mvn -pl springai-code-tui -am test
+# 全量测试（code-tui 的全部用例）
+mvn -pl springai-code-tui test
 
 # 单个测试类
-mvn -pl springai-code-tui -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl springai-code-tui test -Dtest='SomeTest'
 
 # 桌面端模块（-am 不可省：desktop 依赖 code-tui，单模块构建会用本地仓库里的旧 jar）
 mvn -pl springai-code-tui-desktop -am test
+
+# 桌面端模块单个测试类（-Dsurefire.failIfNoSpecifiedTests=false 不可省，见下）
+mvn -pl springai-code-tui-desktop -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-两条硬约束，缺一必挂：
-
-- `-am` 不可省：`springai-code-tui` compile 依赖兄弟模块 `springai-tamboui-inline-patch`，
-  它不发布到远程仓库，不带 `-am` 时 Maven 会去 Central 解析然后失败。
-- 单类命令的 `-Dsurefire.failIfNoSpecifiedTests=false` 不可省：`-Dtest` 会波及 `-am` 拉进来的
-  兄弟模块，匹配不到测试时 surefire 默认视为失败。该参数只放宽这一种错误，不吞断言/编译失败。
+`-am` 与配套的 `-Dsurefire.failIfNoSpecifiedTests=false` 只对**带兄弟模块依赖的命令**有意义：
+`-am` 把 code-tui 拉进 reactor，`-Dtest` 是全局系统属性，code-tui 也会拿它匹配自己的测试目录，
+匹配不到时 surefire 默认视为失败。该参数只放宽这一种错误，不吞断言/编译失败。
 
 ```bash
 # 编译其余模块（对齐 CI）
@@ -75,8 +73,8 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 - 先写测试，且必须**真的看到它红**；看不到红说明没测到目标行为。
 - 断言要能被反向改动杀死（例如断言自定义错误前缀并断言不含默认消息片段，而非只 `contains("503")`）。
 - 不确定测试是否有效时做一次变异测试：改坏实现确认变红，再改回来，并确认工作树干净。
-- 预期 SEVERE/WARNING 日志的用例不许裸静音：用 patch 模块的
-  `dev.tamboui.testutil.ExpectedLog`（capture 接管 → `awaitRecord` 显式断言）接管被测 logger。
+- 预期 SEVERE/WARNING 日志的用例不许裸静音：capture 接管被测 logger，等日志命中后显式断言
+  级别/消息，并在收尾时兜底——捕获到 WARNING+ 却没断言的记录直接判测试失败。
 
 ## 依赖真实网络 / API key 的测试
 
@@ -113,5 +111,5 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 
 ## 安全
 
-- 发现安全问题**不要开公开 issue**，见 [SECURITY.md](SECURITY.md)。
+- 发现安全问题**不要开公开 issue**，见 [SECURITY.md](docs/SECURITY.md)。
 - `springai-code-tui`（agent 核心）与桌面端无沙箱是已知且被接受的风险，不作为漏洞受理。

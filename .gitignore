@@ -12,9 +12,6 @@ springai-code-tui.log
 # code-tui 运行时目录：持久化会话（.codetui/sessions/）与项目级技能，按项目生成，不入库
 .codetui/
 logs/
-# core-demo 的本地模型配置覆盖（可能含明文 key）：默认模板在 springai-core-demo/src/main/resources/model-config.yml
-/model-config.yml
-/model-config.yaml
 # code-tui 启动脚本的本地配置（含明文 key，被 bin/code-tui[.cmd] 加载）；模板是 src/package/bin/config.env.example
 springai-code-tui/src/package/bin/config.env
 .workbuddy

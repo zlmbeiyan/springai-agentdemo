@@ -6,6 +6,11 @@
 给它一个任务，它会自己读代码、改文件、跑命令、跑测试；需要你拍板的地方（工具审批、计划确认、
 模型反问）会弹窗问，回答完继续干。
 
+**[⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)** ·
+[变更日志](CHANGELOG.md) ·
+[参与贡献](CONTRIBUTING.md) ·
+[安全策略](SECURITY.md)
+
 ## 能做什么
 
 | 能力 | 说明 |
@@ -52,9 +57,9 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 
 | 模块 | 角色 |
 | --- | --- |
-| `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端（复用 agent 核心与 `ConversationState`），jpackage 打自包含 exe |
-| `springai-code-tui` | agent 核心 + 终端界面（工具循环、审批、会话、子 Agent），桌面端只换界面层 |
-| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，`code-tui` compile 依赖，不发布到远程仓库 |
+| `springai-code-tui-desktop` | **本仓库的主角**：JavaFX 桌面端，唯一交互入口（复用 agent 核心与 `agent.state.ConversationState`），jpackage 打自包含 exe |
+| `springai-code-tui` | agent 核心库（装配、工具、会话、权限、子 agent；TUI 与 headless 已移除） |
+| `springai-tamboui-inline-patch` | 构建辅助：TamboUI 兼容层/shadow，不发布到远程仓库 |
 
 ## 开发
 
@@ -78,4 +83,8 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1 -SkipBuild
 
 ## 许可
 
-Apache License 2.0，见 [LICENSE](LICENSE)。Copyright 2026 Xinghua Zhou。
+本项目以 [Apache License 2.0](LICENSE) 开源（另见 [NOTICE](NOTICE)），Copyright 2026 Xinghua Zhou。
+桌面端发布包会分发第三方 jar，故包内随附 `LICENSE` 与 `NOTICE`。
+
+按 Apache 2.0 的「AS IS」条款不提供任何担保——agent 开放了本机文件系统与 shell 的实质性访问，
+且**不是安全沙箱**，请先读 [SECURITY.md](SECURITY.md) 与桌面端 README 的「安全声明」。

@@ -335,20 +335,24 @@ class RetryingStreamChatModelTest {
         assertEquals("unknown", RetryingStreamChatModel.reasonOf(null));
     }
 
+    /**
+     * 截断归 UI 层，模型层只负责「取根因」。
+     *
+     * <p>原实现在这里按 60 显示宽截断，而 {@code ConversationState.onRetryScheduled} 随后还要按
+     * 80 列减去「↻ 重试中（n/7）：」+「，Xs 后重发」的剩余预算再截一次——两层截断，真正决定
+     * 屏幕的是后者，前者纯属噪音，还让 {@code log.warn} 丢掉半截根因。
+     * {@code RetryPolicy.firstNonBlankMessage} 的约定本就是「未截断，截断由 UI 层做」。
+     */
     @Test
-    void reasonOfTruncatesToDisplayWidth60WithEllipsis() {
-        // 70 个 ASCII（显示宽 70）→ 截到 59 + "…" = 显示宽 60
+    void reasonOfLeavesTruncationToUiLayer() {
+        // 70 个 ASCII：原样返回，不尾加省略号
         String wide = "x".repeat(70);
-        String reason = RetryingStreamChatModel.reasonOf(new RuntimeException(wide));
-        assertEquals(60, dev.tamboui.text.CharWidth.of(reason), "截断后显示宽应为 60");
-        assertTrue(reason.endsWith("…"), "应尾加省略号，实际=" + reason);
-        // 显示宽而非字符数：一个 CJK 字符宽 2，宽字符不可再分——
-        // 29 个 CJK（58）+ "…"（1）= 59 ≤ 预算 60（预算是上界，不是必须取满）
-        String cjk = "错".repeat(40);   // 显示宽 80
-        String cjkReason = RetryingStreamChatModel.reasonOf(new RuntimeException(cjk));
-        assertTrue(dev.tamboui.text.CharWidth.of(cjkReason) <= 60,
-                "截断后显示宽不得超预算，实际=" + dev.tamboui.text.CharWidth.of(cjkReason));
-        assertTrue(cjkReason.endsWith("…"), "应尾加省略号，实际=" + cjkReason);
+        assertEquals(wide, RetryingStreamChatModel.reasonOf(new RuntimeException(wide)),
+                "模型层不得截断：UI ↻ 行的列预算只有 ConversationState 知道");
+        // CJK 同样原样（此处刻意不看显示宽，模型层已不承担宽度口径）
+        String cjk = "错".repeat(40);
+        assertEquals(cjk, RetryingStreamChatModel.reasonOf(new RuntimeException(cjk)),
+                "CJK 也不得截断");
         // 短 message 原样返回
         assertEquals("short", RetryingStreamChatModel.reasonOf(new RuntimeException("short")));
     }

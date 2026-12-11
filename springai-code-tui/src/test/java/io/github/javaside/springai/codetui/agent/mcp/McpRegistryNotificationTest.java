@@ -4,7 +4,7 @@ import io.github.javaside.springai.codetui.agent.AgentTools;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.seam.AskRequest;
 import io.github.javaside.springai.codetui.agent.seam.StubListener;
-import io.github.javaside.springai.codetui.ui.update.UiDirty;
+import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -149,7 +149,7 @@ class CodingAgentInterjectionFacadeTest {
     @DisplayName("送达时打进信息流，形状同普通用户消息")
     void deliveryLandsInStreamAsUserMessage() {
         Interjections q = new Interjections();
-        var state = new io.github.javaside.springai.codetui.ui.ConversationState();
+        var state = new io.github.javaside.springai.codetui.agent.state.ConversationState();
         var turn = new java.util.concurrent.atomic.AtomicLong(7);
         agentOver(q, state, turn);
         state.onTurnStarted(7);
@@ -159,7 +159,7 @@ class CodingAgentInterjectionFacadeTest {
 
         var lines = state.drainPending();
         assertTrue(lines.stream().anyMatch(l ->
-                        l.kind() == io.github.javaside.springai.codetui.ui.ConversationState.OutputLine.Kind.USER
+                        l.kind() == io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine.Kind.USER
                                 && l.text().equals("› 改用方案 B")),
                 "送达应打出一条与普通用户消息同形状的行，实际：" + lines);
     }
@@ -172,7 +172,7 @@ class CodingAgentInterjectionFacadeTest {
     @DisplayName("信息流里是原文，不含 [interjection] 包裹")
     void streamShowsRawTextNotWrapper() {
         Interjections q = new Interjections();
-        var state = new io.github.javaside.springai.codetui.ui.ConversationState();
+        var state = new io.github.javaside.springai.codetui.agent.state.ConversationState();
         agentOver(q, state, new java.util.concurrent.atomic.AtomicLong(7));
         state.onTurnStarted(7);
         state.drainPending();
@@ -182,7 +182,7 @@ class CodingAgentInterjectionFacadeTest {
         q.fireDelivered("改用方案 B");
 
         String all = state.drainPending().stream()
-                .map(io.github.javaside.springai.codetui.ui.ConversationState.OutputLine::text)
+                .map(io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine::text)
                 .reduce("", (a, b) -> a + "\n" + b);
         assertTrue(all.contains("改用方案 B"));
         assertTrue(!all.contains("[interjection]") && !all.contains("未完成的工作仍在进行中"),
@@ -198,7 +198,7 @@ class CodingAgentInterjectionFacadeTest {
     @DisplayName("迟到送达被回合过滤挡住")
     void lateDeliveryIsFiltered() {
         Interjections q = new Interjections();
-        var state = new io.github.javaside.springai.codetui.ui.ConversationState();
+        var state = new io.github.javaside.springai.codetui.agent.state.ConversationState();
         agentOver(q, state, new java.util.concurrent.atomic.AtomicLong(7));
         state.onTurnStarted(7);
         state.drainPending();
@@ -223,12 +223,12 @@ class CodingAgentInterjectionFacadeTest {
      * <p>这里用全参构造装一个「只带插话队列」的最小 agent：其余协作者一律 null，本类不触发 submit。
      */
     private static SubmitHandler facadeOver(Interjections q) {
-        return agentOver(q, new io.github.javaside.springai.codetui.ui.ConversationState(),
+        return agentOver(q, new io.github.javaside.springai.codetui.agent.state.ConversationState(),
                 new java.util.concurrent.atomic.AtomicLong());
     }
 
     private static CodingAgent agentOver(Interjections q,
-                                         io.github.javaside.springai.codetui.ui.ConversationState state,
+                                         io.github.javaside.springai.codetui.agent.state.ConversationState state,
                                          java.util.concurrent.atomic.AtomicLong turn) {
         return new CodingAgent(null, java.util.Map.of(), state, "sid", turn,
                 null, null, null, List.of(), null, null, null, null, null, null, null, null, null, null, q);

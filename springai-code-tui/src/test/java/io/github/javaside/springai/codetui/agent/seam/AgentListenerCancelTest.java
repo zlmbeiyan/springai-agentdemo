@@ -1,7 +1,7 @@
 package io.github.javaside.springai.codetui.agent.seam;
 
-import io.github.javaside.springai.codetui.ui.ConversationState;
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

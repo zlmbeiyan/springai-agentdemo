@@ -1,6 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
-import io.github.javaside.springai.codetui.ui.update.UiChangeListener;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeListener;
 
 import java.util.concurrent.atomic.AtomicInteger;
 

@@ -20,7 +20,6 @@ import io.github.javaside.springai.codetui.agent.goal.GoalConfig;
 import io.github.javaside.springai.codetui.agent.goal.GoalEvaluationRunner;
 import io.github.javaside.springai.codetui.agent.goal.GoalEvaluator;
 import io.github.javaside.springai.codetui.agent.goal.GoalManager;
-import io.github.javaside.springai.codetui.agent.goal.GoalStateSnapshot;
 import io.github.javaside.springai.codetui.agent.mcp.McpRegistry;
 import io.github.javaside.springai.codetui.agent.permission.DangerousPaths;
 import io.github.javaside.springai.codetui.agent.permission.PermissionConfig;
@@ -29,12 +28,8 @@ import io.github.javaside.springai.codetui.agent.permission.PermissionEngine;
 import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.session.FileSessionRepository;
-import io.github.javaside.springai.codetui.agent.session.SessionCatalog;
-import io.github.javaside.springai.codetui.agent.session.SessionIds;
 import io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator;
-import io.github.javaside.springai.codetui.headless.HeadlessRunner;
-import io.github.javaside.springai.codetui.ui.CodeTuiView;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
@@ -48,120 +43,29 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * springai-code-tui 入口 —— 接入真实 {@link CodingAgent}，装配模型 / 工具 / TUI 并启动。
+ * 装配入口 —— 把模型 / 工具 / 会话接成真实 {@link CodingAgent}，交给 UI 消费者使用。
+ *
+ * <p>交互入口只有桌面端（{@code springai-code-tui-desktop}）：本类不再有 {@code main}，
+ * TUI 与 headless 两条命令行形态已移除。{@link #assemble} 是桌面端唯一调用的装配方法。
  */
 public class CodeTuiApplication {
 
     private static final Logger log = LoggerFactory.getLogger(CodeTuiApplication.class);
 
-    /** {@code --permission-mode} 的参数名（取值 {@code plan}/{@code default}/{@code acceptEdits}）。 */
-    private static final String PERMISSION_MODE_FLAG = "--permission-mode";
-
-    public static void main(String[] args) throws Exception {
-        // -h/--help 必须是第一件事：帮助要能在「一家 key 都没配」的新机器上看到，所以它得早于
-        // key 检测（更别说 MCP / TUI）。此时还没起任何线程、还没装 JUL 桥，打完直接 return，
-        // JVM 自然退出——不需要 System.exit（那是给 OkHttp 残留线程准备的，这里还不存在）。
-        if (hasHelpFlag(args)) {
-            System.out.print(usageText());
-            return;
-        }
-        // 渲染诊断开关（Terminal.app 崩溃诱因二分）：必须在任何 UI 类加载之前落成 property。
-        applyRenderDiagFlags(args);
-        // 必须早于 HTTP 客户端 / MCP / TUI 初始化：JUL 默认 ConsoleHandler 会绕过
-        // 行内渲染器直写 stderr，使真实光标与差分帧失步。保留告警及异常栈，统一写入文件。
-        // 先移除旧 handlers（含已有桥接）再安装，重复初始化也只会保留一个桥接。
+    /**
+     * 把 JUL 日志桥到 SLF4J（OkHttp 等第三方库仍走 JUL）。
+     *
+     * <p>原先在 {@code main} 里做；命令行入口移除后由桌面端启动器调用一次。必须先移除旧
+     * handlers 再安装：重复调用只保留一个桥接，避免同一条日志记两遍。logback.xml 刻意没有
+     * console appender，所以不桥接的 JUL 日志在 GUI 下会直接丢失。
+     */
+    public static void installJulBridge() {
         SLF4JBridgeHandler.removeHandlersForRootLogger();
         SLF4JBridgeHandler.install();
-        Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-
-        // 会话选择（多槽）：默认每次启动 = 新 session（干净上下文、新文件，不读旧历史）；
-        // -c / --continue 恢复「最近一次」会话（按文件最后修改时间选），--resume <前缀> 恢复指定会话。
-        // 目录扫描无条件执行但只读文件名+mtime（瞬时）；会话内容仍惰性加载——默认启动不解析任何会话文件。
-        // 这一段不依赖 ConversationState，TUI 与 headless（-p）两模式共用（spec 定案）。
-        Path sessionsDir = root.resolve(".codetui").resolve("sessions");
-        boolean wantContinue = hasContinueFlag(args);
-        String resumeValue = resumeFlagValue(args);
-        if (resumeValue != null && wantContinue) {
-            System.err.println("错误：--resume 与 -c/--continue 不能同时使用（两个都是恢复，请只给一个）。");
-            System.exit(1);
-        }
-        List<SessionCatalog.SessionSummary> catalog = SessionCatalog.scan(sessionsDir);
-        String resumeTarget = null;
-        if (resumeValue != null) {
-            resumeTarget = resolveResumeTarget(
-                    catalog.stream().map(SessionCatalog.SessionSummary::id).toList(), resumeValue);
-            if (resumeTarget == null) {
-                List<String> hits = catalog.stream().map(SessionCatalog.SessionSummary::id)
-                        .filter(id -> id.startsWith(resumeValue)).toList();
-                if (hits.isEmpty()) {
-                    System.err.println("错误：没有匹配 \"" + resumeValue + "\" 的会话。最近 10 个：");
-                    catalog.stream().limit(10).forEach(s -> System.err.println("  " + s.id()));
-                } else {
-                    System.err.println("错误：\"" + resumeValue + "\" 匹配多个会话，请补长前缀：");
-                    hits.forEach(id -> System.err.println("  " + id));
-                }
-                System.exit(1);
-            }
-        }
-        Optional<String> latest = FileSessionRepository.latestSessionId(sessionsDir);
-        boolean resumed = resumeTarget != null || (wantContinue && latest.isPresent());
-        String sessionId = resumeTarget != null ? resumeTarget
-                : (resumed ? latest.get() : SessionIds.newId());
-
-        // headless 分叉：会话选择之后（两模式共用 -c/--resume 语义）、TUI 装配之前。
-        // System.exit 在此——Runner 只返回退出码（测试可直调 run 不退出）。
-        if (hasPrintFlag(args)) {
-            System.exit(HeadlessRunner.run(args, root, sessionId, resumed));
-        }
-
-        // TUI 路径的 UI 接缝与通告器是同一个对象：state 既是 AgentListener（build/init/agent 的
-        // 接缝参），pushInfo 又把开场提示落进 scrollback；headless 侧会换成它自己的监听器 + stderr。
-        ConversationState state = new ConversationState();       // implements AgentListener
-        Assembled a = assemble(args, root, state, state::pushInfo, true, sessionId);
-        if (a == null) {
-            return;   // key 缺失：文案已由 assemble 按 TUI 通道（System.out）打印，原「打印+return」语义不变
-        }
-
-        // view 段仍全程 try/finally 关 MCP/goal 池；装配段（build/agent/wire）的同一义务已随搬家
-        // 落进 assemble——init() 已可能拉起子进程，任一装配步骤抛异常也不能让它们变孤儿。
-        int exitCode = 0;
-        try {
-            // 开场提示：恢复则把上次对话回放进 scrollback（仿 Claude Code --continue，直观重现，见 ConversationState.replayHistory）；
-            // -c 但无可恢复则说明；默认启动但存在旧会话则提示可用 -c。
-            // 会话事实（wantContinue/latestPresent）取自装配产物 Assembled——headless 共用装配后，
-            // 这两组事实的单一真相在 Assembled 而非 main 的局部变量。
-            if (resumed) {
-                // 跨会话恢复 goal（spec §5.4 第 6 步）：目标会话 metadata 带非终态快照 → PAUSED(RESTORED)，终态原样；
-                // 无快照 / 坏快照 → restoreFrom 返 false、goal 留 INACTIVE。restoreFrom 不抛（坏输入与仓库异常都只记日志），
-                // 但 goal 可能未装配（a.agent().goal() 为 null）须判空。恢复结果交给 replayHistory 打 §3.5 提示行。
-                GoalManager gm = a.agent().goal();
-                GoalStateSnapshot restored = (gm != null && gm.restoreFrom(sessionId)) ? gm.snapshot() : null;
-                state.replayHistory(a.runtime().sessionService().getMessages(sessionId), "已恢复上次会话", restored);
-            } else if (a.wantContinue()) {
-                state.pushInfo("（没有可恢复的会话，已开始新会话。）");
-            } else if (a.latestPresent()) {
-                state.pushInfo("（提示：存在上次会话，加 -c / --continue 启动可恢复。）");
-            }
-
-            CodeTuiView view = new CodeTuiView(state, a.agent(), root);   // root：diff 渲染时读原文件 + 相对化展示路径
-            view.run();
-        } catch (Throwable t) {
-            t.printStackTrace();
-            exitCode = 1;
-        } finally {
-            // 保证任何路径（含 view 段抛异常）都关闭 MCP 子进程（有界 2s），避免孤儿进程
-            a.mcpRegistry().close();
-            // goal 评估线程池同一纪律：任何退出路径都关池。close 幂等；池是 daemon、在飞评估照跑完
-            // 不拖 JVM（见 GoalEvaluationRunner 类注释），关闭后再 submit 抛 RejectedExecutionException
-            // 是 app 退出路径的正常竞态。
-            a.goalRunner().close();
-        }
-        // /exit 后立即终止 JVM。HTTP 客户端会留下非 daemon 线程——实测 OkHttp（OpenAI/智谱/Anthropic
-        // 走这条）的 "OkHttp Dispatcher" 线程 keep-alive 达 60s，若不强制退出，进程会在 /exit 后卡 ~60s 才自然
-        // 消亡（用户报错后立即 /exit 恰落在这 60s 窗口内，故"报过错就卡很久"）。TUI 退出语义即"立即终止"：
-        // 会话已按事件原子落盘、无待刷新状态，quit() 也已在 run() 返回前恢复终端，故 System.exit 安全。
-        System.exit(exitCode);
     }
+
+    /** {@code --permission-mode} 的参数名（取值 {@code plan}/{@code default}/{@code acceptEdits}）。 */
+    private static final String PERMISSION_MODE_FLAG = "--permission-mode";
 
     /**
      * {@link #assemble} 的产物：调用方（TUI 的 main / headless 的 Runner）继续运行所需的句柄，
@@ -418,37 +322,9 @@ public class CodeTuiApplication {
         return v != null && (v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("yes"));
     }
 
-    /**
-     * 渲染诊断开关的启动参数名（与 {@code usageText()}、{@link StartupHelpTest} 三方同步）。
-     * 参数到开关名的映射：{@code --force-fullredraw → CODETUI_FORCE_FULLREDRAW} 等。
-     */
-    static final Map<String, String> RENDER_DIAG_FLAGS = Map.of(
-            "--insert-lines", "CODETUI_INSERT_LINES");
-
-    /**
-     * 把 {@code --force-fullredraw} / {@code --band-off} / {@code --preview-off} 三个启动参数
-     * 落成同名 system property（值 "1"），供 InlineDisplay / CodeTuiView 的静态开关在类加载时读取。
-     *
-     * <p><b>必须整串精确相等</b>（与 {@link #hasBypassFlag} 同纪律）：{@code --force-redraw}
-     * 这类前缀拼法不得误判。env 变量路径不受影响（property 优先、env 兜底）。
-     */
-    static void applyRenderDiagFlags(String[] args) {
-        for (String a : args) {
-            String prop = RENDER_DIAG_FLAGS.get(a);
-            if (prop != null) {
-                System.setProperty(prop, "1");
-            }
-        }
-    }
-
-    /** 收集生效中的渲染诊断开关名（见 InlineDisplay / CodeTuiView 的三个 env 开关）；空串=无。 */
+    /** 收集生效中的渲染诊断开关名；空串=无。 */
     static String diagnosticTogglesNotice() {
         return envFlag("CODETUI_INSERT_LINES") ? "INSERT_LINES(旧插行模式)" : "";
-    }
-
-    /** TUI 路径的一行委托：通告器就是 {@code state::pushInfo}，行为与抽取前完全一致。 */
-    static void restoreLastModel(ProviderRegistry registry, Path root, ConversationState state) {
-        restoreLastModel(registry, root, state::pushInfo);
     }
 
     /**
@@ -508,48 +384,6 @@ public class CodeTuiApplication {
         }
     }
 
-    /**
-     * 是否带帮助启动选项（{@code -h} / {@code --help}）。
-     *
-     * <p><b>必须整串精确相等</b>：{@code -help}、{@code --h} 这类前缀拼写的参数不得误判
-     * （与 {@link #hasBypassFlag} 同纪律）。
-     */
-    static boolean hasHelpFlag(String[] args) {
-        for (String a : args) {
-            if ("-h".equals(a) || "--help".equals(a)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * {@code -h} / {@code --help} 打印的用法说明。
-     *
-     * <p><b>「帮助不撒谎」契约</b>：这里列出的必须与实际能解析的启动参数一致——用户照着
-     * 帮助敲了一个不存在的参数，就是我们的错。{@code StartupHelpTest.usageCoversAllFlags}
-     * 钉着这条：新增启动参数时，本方法与该测试必须同步更新，漏一边测试就红。
-     */
-    static String usageText() {
-        return """
-                springai-code-tui —— 终端里的编码助手
-
-                用法：java -jar springai-code-tui.jar [选项]
-
-                选项：
-                  -c, --continue                  恢复最近一次会话（按会话文件最后修改时间选取）
-                  -p <提示词>                     非交互模式：跑一个回合，stdout 只输出最终回复（-p - 从 stdin 读）
-                  --output-last-message <文件>    （-p 模式）最终回复同时写入该文件
-                  --resume <会话id前缀>            恢复指定会话（id 前缀唯一即可；与 -c 互斥）
-                  --permission-mode <模式>        起始权限档位：default / acceptEdits / plan
-                                                  （也接受 --permission-mode=plan 写法；优先级低于
-                                                  --dangerously-skip-permissions，高于配置文件 defaultMode）
-                  --dangerously-skip-permissions  启动即跳过权限询问（deny 规则与内置危险检查仍生效）
-                  --insert-lines                   scrollback 回退旧插行模式（默认纯滚动；崩溃修复对照用）
-                  -h, --help                      显示本帮助并退出
-                """;
-    }
-
     /** 是否带续跑启动选项（仿 Claude Code 的 -c / --continue）。 */
     private static boolean hasContinueFlag(String[] args) {
         for (String a : args) {
@@ -558,93 +392,6 @@ public class CodeTuiApplication {
             }
         }
         return false;
-    }
-
-    /** 提取 {@code --resume <id>} / {@code --resume=<id>} 的值；未给或下一个参数以 - 开头（视为选项、缺值）返回 null。 */
-    static String resumeFlagValue(String[] args) {
-        for (int i = 0; i < args.length; i++) {
-            String a = args[i];
-            if (a.equals("--resume")) {
-                if (i + 1 >= args.length) {
-                    log.warn("--resume 缺少会话 id 参数。");
-                    return null;
-                }
-                if (args[i + 1].startsWith("-")) {
-                    // 比 --permission-mode 的 -- 前缀更宽：单横线 -c 也是选项，否则「--resume -c」会把 -c 当 id、
-                    // 再被冲突分支兜住，报错误导（用户以为 -c 是个会话名）。
-                    log.warn("--resume 后面跟的是另一个选项（{}），当作没给值处理。", args[i + 1]);
-                    return null;
-                }
-                return args[i + 1];
-            }
-            if (a.startsWith("--resume=")) {
-                return a.substring("--resume=".length());
-            }
-        }
-        return null;
-    }
-
-    /** -p 是否出现（main 在会话选择后据此分叉进 headless）。 */
-    static boolean hasPrintFlag(String[] args) {
-        return java.util.Arrays.asList(args).contains("-p");
-    }
-
-    /**
-     * 提取 {@code -p} 的提示词：null=未给；{@code "-"}=stdin 哨兵（由 Runner 读全）；否则原文。
-     * 非法（尾部缺值 / 下一参以 - 开头且非 - 本身 / 空白）抛 IllegalArgumentException——HeadlessRunner.run
-     * 捕获后 stderr + 退出 1。与 {@link #resumeFlagValue} 的差异：{@code -} 本身在此是合法值（stdin），
-     * 不能照抄「一律当选项」的判定。public：headless 包生产消费（非为测试放宽）。
-     */
-    public static String headlessPrompt(String[] args) {
-        for (int i = 0; i < args.length; i++) {
-            if (!"-p".equals(args[i])) {
-                continue;
-            }
-            if (i + 1 >= args.length) {
-                throw new IllegalArgumentException("-p 缺少提示词参数（长文本可用 -p - 从 stdin 读取）。");
-            }
-            String next = args[i + 1];
-            if (!"-".equals(next) && next.startsWith("-")) {
-                throw new IllegalArgumentException(
-                        "-p 后面跟的是另一个选项（" + next + "）；长提示词可用 -p - 从 stdin 读取。");
-            }
-            if (!"-".equals(next) && next.isBlank()) {
-                throw new IllegalArgumentException("-p 提示词为空。");
-            }
-            return next;
-        }
-        return null;
-    }
-
-    /** 提取 {@code --output-last-message <路径>} / {@code =路径}；未给或缺值返回 null（缺值 WARN 不算失败）。public：headless 包生产消费。 */
-    public static String outputLastMessagePath(String[] args) {
-        for (int i = 0; i < args.length; i++) {
-            String a = args[i];
-            if (a.equals("--output-last-message")) {
-                if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-                    log.warn("--output-last-message 缺少文件路径参数，忽略。");
-                    return null;
-                }
-                return args[i + 1];
-            }
-            if (a.startsWith("--output-last-message=")) {
-                String v = a.substring("--output-last-message=".length());
-                return v.isBlank() ? null : v;
-            }
-        }
-        return null;
-    }
-
-    /** 在合法 stem 集合内解析目标：精确命中优先，其次唯一前缀；零/多命中返回 null（调用方报错，不猜）。 */
-    static String resolveResumeTarget(List<String> candidateIds, String input) {
-        if (input == null || input.isBlank() || candidateIds.isEmpty()) {
-            return null;
-        }
-        if (candidateIds.contains(input)) {
-            return input;
-        }
-        List<String> matches = candidateIds.stream().filter(id -> id.startsWith(input)).toList();
-        return matches.size() == 1 ? matches.get(0) : null;
     }
 
     /**

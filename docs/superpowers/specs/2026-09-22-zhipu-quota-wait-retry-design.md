@@ -229,7 +229,8 @@ public interface QuotaWaitHook {
 ```
 
 - 限额等待场景**不触发** `RetryReporter`（`↻ 重试中` 与 `⏳ 限额等待` 两个状态行
-  互斥，防 UI 打架）；reason 复用 `reasonOf`（截 60，即智谱 message 摘要）；
+  互斥，防 UI 打架）；reason 复用 `reasonOf`（原为「截 60」的智谱 message 摘要；
+  2026-12-11 起模型层不截断，由 `ConversationState` 按提示行剩余列宽截一次）；
 - 普通重试的 ↻ 行 attempt 上报口径改为 `totalRetries − quotaWaits + 2`（限额等待
   不再虚增显示的尝试序号）。
 

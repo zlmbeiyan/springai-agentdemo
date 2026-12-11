@@ -2,9 +2,9 @@ package io.github.javaside.springai.codetui.agent.goal;
 
 import io.github.javaside.springai.codetui.agent.llm.EmptyStreamException;
 import io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator;
-import io.github.javaside.springai.codetui.ui.update.UiChangeListener;
-import io.github.javaside.springai.codetui.ui.update.UiChangeSource;
-import io.github.javaside.springai.codetui.ui.update.UiDirty;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeListener;
+import io.github.javaside.springai.codetui.agent.state.update.UiChangeSource;
+import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;

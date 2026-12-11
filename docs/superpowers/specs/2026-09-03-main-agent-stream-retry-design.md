@@ -245,9 +245,17 @@ backoffMs 用与退避同公式现算（jitter(0) 后与真实 delay 严格相�
 
 **reason 推导规则（全局唯一，回写 ⑫）**：reason 由 `RetryingStreamChatModel.reasonOf(Throwable)`
 产出——沿 cause 链取<b>首个非空 message</b>（同 formatError 口径），兜底
-`failure.getClass().getSimpleName()`，显示宽截 60 字符尾加 `…`（reason 直接流入 UI ↻ 行，
-工人不得自行发明生成逻辑）。reasonOf 的 60 列与 UI 侧 `summarize()` 预算（≈54 列）是
-<b>叠加双截断</b>、不冲突：先由 reasonOf 压到 60 列，UI 再按 ↻ 行宽预算二次截断。
+`failure.getClass().getSimpleName()`（reason 直接流入 UI ↻ 行，
+工人不得自行发明生成逻辑）。
+
+> **2026-12-11 变更**：原设计在此处再按显示宽截 60 列（`CharWidth.truncateWithEllipsis`），
+> 与 UI 侧 `summarize()` 的 ≈54 列构成「叠加双截断」。实测后判定第一层是纯噪音：
+> 屏幕真正生效的是 UI 那层（它才知道 ↻ 行前缀后缀的实际宽度），而首层截断还让
+> `log.warn` 丢掉半截根因。现改为**模型层不截断、只在 UI 层截一次**，同时把 agent 域
+> 对 TamboUI 的最后一个生产依赖移除了。以下原文保留为当时的决策记录。
+>
+> 【原文】reasonOf 的 60 列与 UI 侧 `summarize()` 预算（≈54 列）是
+> <b>叠加双截断</b>、不冲突：先由 reasonOf 压到 60 列，UI 再按 ↻ 行宽预算二次截断。
 接缝纪律不破坏：装饰器只依赖自己的接口，桥接发生在装配层。**装配时序**：装饰器
 在 AgentTools per-provider 循环装配、早于 CodingAgent 存在——用两段式持有者
 （装配期建桥对象 → CodingAgent 构造后接线）。

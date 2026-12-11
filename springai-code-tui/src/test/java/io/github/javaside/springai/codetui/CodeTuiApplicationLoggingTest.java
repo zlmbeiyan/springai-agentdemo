@@ -47,8 +47,8 @@ class CodeTuiApplicationLoggingTest {
 
     public static class Probe {
         public static void main(String[] args) throws Exception {
-            CodeTuiApplication.main(new String[0]);
-            CodeTuiApplication.main(new String[0]);
+            CodeTuiApplication.installJulBridge();
+            CodeTuiApplication.installJulBridge();
             Logger.getLogger("okhttp3.OkHttpClient").log(Level.WARNING,
                     "jul-routing-probe", new IllegalStateException("jul-probe-cause"));
         }

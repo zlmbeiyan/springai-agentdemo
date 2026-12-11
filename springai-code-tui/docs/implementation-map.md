@@ -1,5 +1,14 @@
 # 功能实现索引
 
+> **2026-12-10 注**：TUI 与 headless 已移除，唯一交互入口是 `springai-code-tui-desktop`。
+> 本文中涉及 `CodeTuiView`、终端渲染、`-p`、TUI 面板的章节保留为历史实现索引，不再对应当前入口；
+> agent 核心、`ConversationState`、权限、会话、子 agent 等章节仍然有效。
+>
+> **2026-12-11 注**：`ui.GitSnapshot` 已删除（`/diff`、`/review` 的终端命令实现随之消失），
+> 本文提及它的段落仅作历史记录；输入框图片识别已从 `ui` 移入 `agent.media`。
+> 同日 `ui` 包整体内化为 `agent.state`（`ConversationState` / `DiffRenderer` / `HistoryReplay` /
+> `update` 脏位协议），本文中写 `ui.xxx` 的当前实现索引一律读作 `state.xxx`。
+
 > 按**用户可见功能**逐项写清「入口 → 关键类 → 实现要点」，用于接手代码、定位改动面。
 > 面向使用者的说明在 [README](../README.md) 与 [docs/guide/](guide/)；本文只讲实现。
 >
@@ -23,7 +32,7 @@
 | `/diff` 工作树快照 | `CodeTuiView.runDiff` | `ui.GitSnapshot`、`ConversationState.pushRawLines`（`Kind.DIFF` 通道） | [5](#5-斜杠命令) |
 | `/context` | `ui.ContextUsage` | `SessionTokenEstimator`、`TokenUsageAccumulator` | [6.1](#61-context-的数据来源) |
 | 自动压缩 / `/compact` | `PreflightCompactionAdvisor` | `BoundedSummarizationCompactionStrategy` | [6.2](#62-自动压缩与-compact) |
-| 会话持久化 / `-c` | `FileSessionRepository` | `SessionEvents`、`ui.HistoryReplay` | [7](#7-会话持久化与恢复) |
+| 会话持久化 / `-c` | `FileSessionRepository` | `SessionEvents`、`state.HistoryReplay` | [7](#7-会话持久化与恢复) |
 | 会话管理 /resume /fork | `CodeTuiView.openSessionsPanel` | `SessionCatalog`、`CodingAgent.switchContext`、`FileSessionRepository.fork` | [7](#7-会话持久化与恢复) |
 | 工具体系 | `AgentTools.build` 装饰循环 | `PermissionCallback` → `ToolEventCallback` → `MediaExternalizingCallback` | [8](#8-工具体系) |
 | 生命周期钩子 /hooks | `CodeTuiView.openHooksPanel` | `agent.hooks.HookRegistry`（信任态可运行期翻转） | [8](#8-工具体系) |
@@ -35,7 +44,7 @@
 | 回合中插话 | `CodeTuiView.submissionRoute` | `Interjections`、`InterjectingChatModel` | [14](#14-回合中插话) |
 | 计划模式 | `PlanApprovalBridge` | `PlanRequest`、`PermissionModePrompt` | [15](#15-计划模式) |
 | 问询面板 | `AskUserQuestionTool` *(lib)* | `UserQuestionBridge`、`AskRequest` | [16](#16-问询面板) |
-| 视觉输入 | `ui.ImageAttachmentDetector` | `media.VisionMaterializingChatModel` | [17](#17-视觉输入) |
+| 视觉输入 | `media.ImageAttachmentDetector` | `media.VisionMaterializingChatModel` | [17](#17-视觉输入) |
 | 长期记忆 | `AutoMemoryTools` *(lib)* | `MemoryPrompt` | [18](#18-长期记忆) |
 | 终端注意提示 | `CodeTuiView.advanceAttention` | `ui.AttentionTracker`、`ui.TerminalAttention` | [19](#19-终端注意提示) |
 | 系统提示词 | `AgentTools.SYSTEM_TEMPLATE` | `ProjectInstructions`、`MemoryPrompt` | [20](#20-系统提示词组成) |
@@ -498,7 +507,7 @@ Agent/source mutation          Agent 线程 / 工具线程 / MCP 后台线程改
 `-c` 恢复链路：`hasContinueFlag` → `latestSessionId`（只扫文件名 + mtime，不解析全文）→
 `sessionId` → `state.replayHistory(getMessages(sessionId))`（首次访问触发 load + sanitize）。
 
-回放渲染 `ui.HistoryReplay.toReplayLines` 要**依次剥掉三种注入**：`InterjectionText.unwrap`
+回放渲染 `state.HistoryReplay.toReplayLines` 要**依次剥掉三种注入**：`InterjectionText.unwrap`
 （包裹里那段是给模型的行为指引，不剥就成了「用户说过这句话」）、`stripSkillInstruction`、
 `stripFileReferences`（渲成一行 `📎 name (w×h)`）——会话持久化的是「注入后」文本而实时 UI
 显示的是原文。ASSISTANT 按 `\n` **逐行**拆（`printer.assistant` 只处理单行）；
@@ -1151,9 +1160,12 @@ Esc 取消只剩子 agent 收尾（state 已 IDLE 但 busy 仍 true）都不会�
 ### 17.2 完整链路
 
 **入口 A：输入框裸路径**
-`ui.ImageAttachmentDetector`（每次击键扫一遍）→ `ui.DetectedImage` →
-`ui.ImageAttachmentInjector.inject` 渲成引用块追加进待发文本 → 正常 submit → L3 兑现
-（`CodeTuiView.injectAttachments` 保留为委托入口，仅为既有测试不中断）。
+`media.ImageAttachmentDetector`（每次击键扫一遍）→ `media.DetectedImage` →
+渲成引用块追加进待发文本 → 正常 submit → L3 兑现。
+
+> 原 TUI 链路的 `ui.ImageAttachmentInjector` 与 `CodeTuiView.injectAttachments` 已于
+> 2026-12-10 随终端渲染一并删除；桌面端尚未接图片输入（实施计划 Task 8 未做）。
+> 探测本身（两个类）在 `agent.media` 存活并有测试，当前无生产消费者。
 
 - **刻意不引入 `@` 标记**（拖拽白送支持，终端只把路径当粘贴插进来）。代价是
   `把 docs/bug.png 复制到 tmp/` 必然误附；该代价由**附件行可见 + Ctrl+X 撤销**承担，

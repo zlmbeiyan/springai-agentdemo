@@ -2,18 +2,19 @@
 
 [`springai-code-tui`](../springai-code-tui/README.md) 的 JavaFX 桌面前端。
 
-复用 TUI 版的 agent 核心与 `ConversationState`——会话、工具、权限、子 agent、goal、上下文压缩
-全部是同一套代码，只把「终端渲染 + 键盘事件」换成 WebView 对话流 + 输入框。TUI 与 headless
-（`-p`）两种形态不受本模块影响。
+复用 [`springai-code-tui`](../springai-code-tui/README.md) 的 agent 核心与 `ConversationState`——
+会话、工具、权限、子 agent、goal、上下文压缩全部是同一套代码，只把「终端渲染 + 键盘事件」
+换成 WebView 对话流 + 输入框。**本模块是仓库唯一交互入口**；命令行 TUI 与 headless（`-p`）
+已于 2026-12-10 移除。
 
-## 与 TUI 版的关系
+## 与 agent 核心的关系
 
-| | TUI（`springai-code-tui`） | 桌面端（本模块） |
+| | agent 核心（`springai-code-tui`，库） | 桌面端（本模块） |
 | --- | --- | --- |
-| 界面 | TamboUI 终端渲染 | JavaFX，对话流走 WebView 渲染 Markdown |
-| 入口 | `CodeTuiApplication.main` | `DesktopMain` → `DesktopLauncher` |
-| 模型配置 | `bin/config.env` 或环境变量 | 界面「⚙ 设置」，落 `~/.codetui/desktop-settings.env` |
-| 装配 | `CodeTuiApplication.assemble(...)` | 同一个方法，只是把合并后的 env 显式传进去 |
+| 界面 | 无（不再含终端渲染） | JavaFX，对话流走 WebView 渲染 Markdown |
+| 入口 | `CodeTuiApplication.assemble(...)` | `DesktopMain` → `DesktopLauncher` |
+| 模型配置 | 环境变量 / `config.env` | 界面「⚙ 设置」，落 `~/.codetui/desktop-settings.env` |
+| 装配 | `assemble(...)` | 同一个方法，只是把合并后的 env 显式传进去 |
 
 ## 对话区怎么渲染
 

@@ -1,6 +1,6 @@
 package io.github.javaside.springai.codetui.agent.background;
 
-import io.github.javaside.springai.codetui.ui.update.UiDirty;
+import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

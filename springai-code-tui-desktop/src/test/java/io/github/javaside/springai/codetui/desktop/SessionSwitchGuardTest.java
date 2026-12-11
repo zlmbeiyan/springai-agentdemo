@@ -1,7 +1,7 @@
 package io.github.javaside.springai.codetui.desktop;
 
 import io.github.javaside.springai.codetui.agent.seam.PlanRequest;
-import io.github.javaside.springai.codetui.ui.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;

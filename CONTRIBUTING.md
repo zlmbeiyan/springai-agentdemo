@@ -30,11 +30,7 @@ surefire 默认视为失败（`No tests matching pattern "SomeTest" were execute
 **别用整仓 `mvn test`** —— 它会把四个模块的全量用例一起跑，反馈慢、失败噪音大；定位问题一律
 加模块作用域。这条也别指望 `surefire.failIfNoSpecifiedTests` 来救：它只作用于带 `-Dtest` 的调用。
 
-打发布包：
-
-```bash
-mvn -pl springai-code-tui -am package -Pdist      # 产出 target/*-dist.tar.gz 与 .zip
-```
+`springai-code-tui` 现在是库（agent 核心），不再产出命令行发行包；可分发产物只有桌面端，见下节。
 
 ### 打桌面端可执行程序（jpackage）
 

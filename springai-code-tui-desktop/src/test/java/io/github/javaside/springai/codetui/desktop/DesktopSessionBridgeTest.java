@@ -3,8 +3,8 @@ package io.github.javaside.springai.codetui.desktop;
 import io.github.javaside.springai.codetui.agent.seam.ModalRequest;
 import io.github.javaside.springai.codetui.agent.seam.PlanOutcome;
 import io.github.javaside.springai.codetui.agent.seam.PlanRequest;
-import io.github.javaside.springai.codetui.ui.ConversationState;
-import io.github.javaside.springai.codetui.ui.ConversationState.OutputLine;
+import io.github.javaside.springai.codetui.agent.state.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import org.junit.jupiter.api.Test;
 import reactor.core.Disposable;
 

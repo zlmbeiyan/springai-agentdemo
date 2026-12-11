@@ -29,9 +29,8 @@
 桩模型说 DeepSeek SSE 方言（照抄 stream_box_smoke.py 的办法），按片吐字、表格是回复的<b>最后</b>
 一块内容。不需要真实 key、不需要网络。
 
-运行前<b>必须重新 package</b>（跑的是 target/classes，patch 模块还需 install），否则跑的是旧字节码：
+运行前<b>必须重新 package</b>（跑的是 target/classes），否则跑的是旧字节码：
 
-    mvn -q -pl springai-tamboui-inline-patch install -DskipTests
     mvn -q -pl springai-code-tui package -DskipTests
     mvn -q -pl springai-code-tui dependency:build-classpath -Dmdep.outputFile=target/cp.txt
     /usr/bin/python3 src/test/resources/scripts/table_render_smoke.py

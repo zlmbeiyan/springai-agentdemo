@@ -25,8 +25,7 @@ stream_box_smoke.py); no real key or network needed.
 
 Run after a fresh package (the script runs target/classes):
 
-    mvn -q -pl springai-tamboui-inline-patch -am install -DskipTests
-    mvn -q -pl springai-code-tui -am package -DskipTests
+    mvn -q -pl springai-code-tui package -DskipTests
     mvn -q -pl springai-code-tui dependency:build-classpath -Dmdep.outputFile=target/cp.txt
     /usr/bin/python3 src/test/resources/scripts/attention_smoke.py
 

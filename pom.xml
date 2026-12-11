@@ -55,9 +55,7 @@
     </issueManagement>
 
     <modules>
-        <!-- 构建辅助：TamboUI 兼容层/shadow，code-tui compile 依赖，不发布到远程仓库 -->
-        <module>springai-tamboui-inline-patch</module>
-        <!-- agent 核心 + 终端界面（桌面端复用其 agent 链路与 ConversationState） -->
+        <!-- agent 核心库（桌面端复用其 agent 链路与 ConversationState） -->
         <module>springai-code-tui</module>
         <!-- 本仓库的主角：JavaFX 桌面端，jpackage 打成自包含 exe -->
         <module>springai-code-tui-desktop</module>
@@ -74,9 +72,6 @@
         <spring-boot.version>4.2.0</spring-boot.version>
         <!-- 社区项目 spring-ai-agent-utils（提供 SkillsTool 等），0.14.0 起要求 Spring AI 2.1 + Boot 4.2 -->
         <spring-ai-agent-utils.version>0.14.0</spring-ai-agent-utils.version>
-        <jline.version>3.30.17</jline.version>
-        <!-- TamboUI（Java TUI，仿 ratatui）；group dev.tamboui，实测有 tamboui-bom -->
-        <tamboui.version>0.7.0</tamboui.version>
     </properties>
 
     <dependencyManagement>
@@ -100,14 +95,6 @@
             <!-- 会话记忆用 spring-ai 2.1.0 官方收编的 session 模块（spring-ai-bom 管理版本），
                  坐标见 springai-code-tui/pom.xml：spring-ai-session + spring-ai-session-advisor。
                  社区版 org.springaicommunity:spring-ai-session-bom 同包名，共存会类路径双胞，已移除。 -->
-            <!-- TamboUI 版本统一管理（实测：dev.tamboui:tamboui-bom 存在（0.7.0 在用）） -->
-            <dependency>
-                <groupId>dev.tamboui</groupId>
-                <artifactId>tamboui-bom</artifactId>
-                <version>${tamboui.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
         </dependencies>
     </dependencyManagement>
 

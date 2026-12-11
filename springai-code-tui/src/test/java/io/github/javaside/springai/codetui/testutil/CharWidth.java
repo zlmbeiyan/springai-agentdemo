@@ -4,56 +4,55 @@
  */
 /*
  * ═══════════════════════════════════════════════════════════════════════════
- * SHADOW 类（springai-tamboui-inline-patch）：本文件是 tamboui-core 0.4.0
- * dev.tamboui.text.CharWidth 的整类复制 + Cf 格式字符/ZWJ 宽度口径修正。
- * 运行期靠本模块 jar 在 classpath 上排在 tamboui-core 之前优先加载
- * （同 Buffer/InlineTuiRunner shadow 机制，见本模块 pom 注释）。
+ * 测试工具：终端显示宽度测量。
  *
- * 相对 0.4.0 原版的差异（升级 tamboui 时须重新 diff 对齐）：
+ * 来源：tamboui-core 0.4.0 的 dev.tamboui.text.CharWidth 整类复制，加上
+ * 2026-10-11 DSR 实测得出的 Cf 格式字符宽度修正。原先靠
+ * springai-tamboui-inline-patch 以 shadow 类形式在运行期覆盖上游实现；
+ * 该模块随 TUI 移除而删除后，只剩「断言某行显示宽度不超过 N 列」这类
+ * 测试还在用，故收进测试作用域（不参与打包，也不影响运行期布局）。
+ *
+ * 相对上游原版的差异（保留原测量口径，勿按「更正确」改回去）：
  * 1. 零宽表收缩：U+200B-200F（ZWSP/ZWNJ/ZWJ/LRM/RLM）、U+2060-2064（不可见
  *    算符）、U+FEFF、U+00AD 从零宽改为 1 列——Terminal.app TTBuffer 对这些
  *    字符逐码点记 1 列（2026-10-11 DSR 探针实测：raw 模式 CSI 6n 读光标列，
- *    Grass profile；ZWNJ 单独 1 列、`》`+ZWNJ=3、软连字符 1 列）。原版判
- *    0 列导致终端比模型多画 → 差分游标错位 → 输入框乱 + 行尾重复
- *    （2026-10-11 抖音 ZWNJ 粘贴事故）。组合附标（Mn）与 VS16 实测仍 0 列，
- *    维持零宽。证据链见仓库
- *    docs/superpowers/specs/2026-10-11-zwnj-format-width-design.md。
- * 2. of(String) 删 ZWJ 跳宽分支、substringByWidth 删 ZWJ 序列原子性机制
- *    （含 measureZwjSequence）：Terminal.app 不做 ZWJ 字形合并记账
- *    （`👨ZWJ👩` 实测 5 列 = 2+1+2），「家族单 glyph 2 列」是虚构口径；
- *    且旧机制按码点身份触发，与宽度表改 1 列后互相矛盾（漏记 ZWJ 与其后
- *    部件宽度）。旗帜对（RI）2 列口径维持。
- * 3. U+2028-202F、U+2066-206F（定向格式/隔离）未实测，暂维持原版零宽
- *    （遗留核对项，见 spec 文档「非目标/遗留」）。
+ *    Grass profile；ZWNJ 单独 1 列、`》`+ZWNJ=3、软连字符 1 列）。上游判 0 列
+ *    会导致终端比预期多画 → 差分游标错位 → 输入框乱 + 行尾重复
+ *    （2026-10-11 抖音 ZWNJ 粘贴事故）。组合附标（Mn）与 VS16 实测仍 0 列。
+ * 2. of(String) 不含 ZWJ 跳宽分支：Terminal.app 不做 ZWJ 字形合并记账
+ *    （`👨ZWJ👩` 实测 5 列 = 2+1+2）。旗帜对（RI）2 列口径维持。
+ * 3. U+2028-202F、U+2066-206F（定向格式/隔离）未实测，维持上游零宽
+ *    （遗留核对项）。
+ *
+ * 只保留测试用得到的 of(...)；上游的 substringByWidth / truncateWithEllipsis
+ * 等渲染侧 API 未搬迁——真需要时从上游拷，别在这里重建。
+ * 证据链见 docs/superpowers/specs/2026-10-11-zwnj-format-width-design.md。
  * ═══════════════════════════════════════════════════════════════════════════
  */
-package dev.tamboui.text;
+package io.github.javaside.springai.codetui.testutil;
 
 import java.util.Arrays;
 
 /**
- * Utility for determining the display width of Unicode code points in a terminal.
+ * 终端显示宽度测量（测试作用域）。
  * <p>
- * Terminals render characters at different widths:
+ * 终端按不同宽度渲染字符：
  * <ul>
- *   <li><b>2-wide</b>: CJK ideographs, Hangul syllables, fullwidth forms, most emoji</li>
- *   <li><b>0-wide</b>: Combining marks, zero-width joiners, variation selectors</li>
- *   <li><b>1-wide</b>: Latin, Cyrillic, Arabic, and most other characters</li>
+ *   <li><b>2 列</b>：CJK 汉字、谚文音节、全角形式、多数 emoji</li>
+ *   <li><b>0 列</b>：组合附标、变体选择符</li>
+ *   <li><b>1 列</b>：拉丁、西里尔、阿拉伯及多数其他字符</li>
  * </ul>
- * <p>
- * Uses a pre-computed lookup table for BMP characters (O(1)) and binary search
- * for supplementary plane characters.
+ * 只看宽度断言用，不做字符级截断。
  */
 public final class CharWidth {
 
     private CharWidth() {
     }
 
-    // Pre-computed width lookup for BMP characters (0x0000-0xFFFF).
-    // Each byte stores the display width (0, 1, or 2) for that code point.
+    // BMP（0x0000-0xFFFF）宽度查找表，每项存 0/1/2。
     private static final byte[] BMP_WIDTHS = new byte[0x10000];
 
-    // Sorted start values of supplementary plane wide ranges
+    // 补充平面「宽」区间的有序起点
     private static final int[] SUPPLEMENTARY_WIDE_STARTS = {
             0x1F000, // Mahjong Tiles, Domino Tiles
             0x1F0A0, // Playing Cards
@@ -74,7 +73,7 @@ public final class CharWidth {
             0x1FAFF, 0x2FA1F,
     };
 
-    // Sorted start/end values of supplementary plane zero-width ranges
+    // 补充平面「零宽」区间的有序起点
     private static final int[] SUPPLEMENTARY_ZERO_STARTS = {
             0x1F3FB, // Emoji Modifier Fitzpatrick Type-1-2 through Type-6 (skin tones)
             0xE0001, // Tags
@@ -85,12 +84,12 @@ public final class CharWidth {
     };
 
     static {
-        // Initialize all BMP code points to width 1 (default)
+        // 先全部按 1 列
         Arrays.fill(BMP_WIDTHS, (byte) 1);
 
-        // Mark zero-width BMP ranges
-        // SHADOW: 原版另有 {00AD}、{200B,200F}、{2060,2064}、{FEFF} 四段零宽，
-        // 2026-10-11 DSR 实测 Terminal.app 对这些字符逐码点记 1 列，已移出
+        // 零宽 BMP 区间。
+        // 上游另有 {00AD}、{200B,200F}、{2060,2064}、{FEFF} 四段零宽，
+        // 2026-10-11 DSR 实测终端对这些字符逐码点记 1 列，已移出
         // （见文件头差异清单第 1 条）。组合附标与 VS16 实测仍 0 列，保留。
         int[][] zeroWidthRanges = {
                 {0x0300, 0x036F},   // Combining Diacritical Marks
@@ -134,14 +133,14 @@ public final class CharWidth {
                 {0x0E47, 0x0E4E},
                 {0x1AB0, 0x1AFF},   // Combining Diacritical Marks Extended
                 {0x1DC0, 0x1DFF},   // Combining Diacritical Marks Supplement
-                // SHADOW: {0x200B,0x200F} 移出零宽表（DSR 实测 1 列，含 ZWJ）
+                // {0x200B,0x200F} 已移出零宽表（DSR 实测 1 列，含 ZWJ）
                 {0x2028, 0x202F},   // Line/paragraph separators, directional formatting
-                // SHADOW: {0x2060,0x2064} 移出零宽表（DSR 实测 1 列）
+                // {0x2060,0x2064} 已移出零宽表（DSR 实测 1 列）
                 {0x2066, 0x206F},   // Directional isolates and formatting
                 {0x20D0, 0x20FF},   // Combining Diacritical Marks for Symbols
                 {0xFE00, 0xFE0F},   // Variation Selectors (VS1-VS16)
                 {0xFE20, 0xFE2F},   // Combining Half Marks
-                // SHADOW: {0xFEFF} 移出零宽表（DSR 实测 1 列）
+                // {0xFEFF} 已移出零宽表（DSR 实测 1 列）
         };
         for (int[] range : zeroWidthRanges) {
             for (int cp = range[0]; cp <= range[1]; cp++) {
@@ -149,9 +148,9 @@ public final class CharWidth {
             }
         }
 
-        // Mark wide (width 2) BMP ranges
-        // For U+2000-U+2BFF: only characters with East_Asian_Width=W or
-        // Emoji_Presentation property (rendered as 2-wide by terminals).
+        // 宽（2 列）BMP 区间。
+        // U+2000-U+2BFF 只收 East_Asian_Width=W 或 Emoji_Presentation 的码点
+        // （终端按 2 列渲染的那些）。
         int[][] wideRanges = {
                 {0x231A, 0x231B},   // Watch, Hourglass
                 {0x23E9, 0x23EC},   // Fast-forward, Rewind, Fast-up, Fast-down
@@ -208,17 +207,17 @@ public final class CharWidth {
     }
 
     /**
-     * Returns the display width (0, 1, or 2) of a Unicode code point.
+     * 返回单个码点的显示宽度（0、1 或 2 列）。
      *
-     * @param codePoint the Unicode code point
-     * @return 0 for zero-width characters, 2 for wide characters, 1 otherwise
+     * @param codePoint Unicode 码点
+     * @return 零宽字符返回 0，宽字符返回 2，其余返回 1
      */
     public static int of(int codePoint) {
         if (codePoint < 0x10000) {
             return BMP_WIDTHS[codePoint];
         }
 
-        // Supplementary plane: check zero-width first (skin tones overlap with emoji ranges)
+        // 补充平面：先查零宽（肤色修饰符与 emoji 区间重叠）
         if (inRanges(codePoint, SUPPLEMENTARY_ZERO_STARTS, SUPPLEMENTARY_ZERO_ENDS)) {
             return 0;
         }
@@ -231,18 +230,13 @@ public final class CharWidth {
     }
 
     /**
-     * Returns the total display width of a string.
+     * 返回字符串的显示总宽度。
      * <p>
-     * Handles grapheme clusters correctly:
-     * <ul>
-     *   <li>ZWJ sequences (e.g., 👨‍👦): SHADOW 按码点逐个计宽（2+1+2），
-     *       Terminal.app TTBuffer 不做字形合并记账（2026-10-11 DSR 实测）</li>
-     *   <li>Regional Indicator pairs (flags, e.g., 🇫🇷): width 2</li>
-     *   <li>Skin tone modifiers: zero-width (added to base emoji)</li>
-     * </ul>
+     * 口径（见文件头差异清单）：ZWJ 序列按码点逐个计宽（2+1+2），不做字形合并；
+     * 旗帜对（Regional Indicator 成对）记 2 列；肤色修饰符零宽。
      *
-     * @param s the string to measure
-     * @return the total display width in terminal columns
+     * @param s 待测字符串
+     * @return 终端列数
      */
     public static int of(String s) {
         if (s == null || s.isEmpty()) {
@@ -255,16 +249,13 @@ public final class CharWidth {
             int charCount = Character.charCount(codePoint);
             int cpWidth = of(codePoint);
 
-            // SHADOW: 原版此处有「ZWJ 跳过自身与后继码点宽度」分支（家族序列
-            // 单 glyph 2 列口径），已随 2026-10-11 去粘合删除，见文件头差异清单。
-
-            // Regional Indicator pair: flag emoji = width 2
+            // Regional Indicator 成对构成旗帜，共 2 列
             if (isRegionalIndicator(codePoint)) {
                 int nextIdx = i + charCount;
                 if (nextIdx < s.length()) {
                     int next = s.codePointAt(nextIdx);
                     if (isRegionalIndicator(next)) {
-                        width += 2; // Flag pair = single glyph, width 2
+                        width += 2;
                         i = nextIdx + Character.charCount(next);
                         continue;
                     }
@@ -278,145 +269,21 @@ public final class CharWidth {
     }
 
     /**
-     * Returns true if the code point is a Regional Indicator symbol (U+1F1E6-U+1F1FF).
-     * Regional Indicator pairs form flag emoji.
+     * 是否为 Regional Indicator 符号（U+1F1E6-U+1F1FF）；成对出现构成旗帜 emoji。
      */
     private static boolean isRegionalIndicator(int codePoint) {
         return codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF;
     }
 
-    /**
-     * Returns a substring that fits within the given display width,
-     * respecting code point boundaries.
-     * <p>
-     * SHADOW: 原版带 ZWJ 序列原子性机制（inZwjSequence/lastSafeBreak/
-     * measureZwjSequence，按码点身份触发），2026-10-11 去粘合后已删——
-     * ZWJ 宽 1 列后该机制会漏记 ZWJ 与其后部件的宽度，截出超预算内容。
-     * 现为纯宽度预算逐码点截取。
-     *
-     * @param s the source string
-     * @param maxWidth the maximum display width in columns
-     * @return a substring fitting within maxWidth columns
-     */
-    public static String substringByWidth(String s, int maxWidth) {
-        if (s == null || s.isEmpty() || maxWidth <= 0) {
-            return "";
-        }
-        int width = 0;
-        int i = 0;
-        while (i < s.length()) {
-            int codePoint = s.codePointAt(i);
-            int cpWidth = of(codePoint);
-            if (width + cpWidth > maxWidth) {
-                break;
-            }
-            width += cpWidth;
-            i += Character.charCount(codePoint);
-        }
-        return s.substring(0, i);
-    }
-
-    /**
-     * Returns a substring starting from the end that fits within the given display width.
-     *
-     * @param s the source string
-     * @param maxWidth the maximum display width in columns
-     * @return a suffix substring fitting within maxWidth columns
-     */
-    public static String substringByWidthFromEnd(String s, int maxWidth) {
-        if (s == null || s.isEmpty() || maxWidth <= 0) {
-            return "";
-        }
-        int i = s.length();
-        int width = 0;
-        while (i > 0) {
-            int codePoint = s.codePointBefore(i);
-            int charWidth = of(codePoint);
-            if (width + charWidth > maxWidth) {
-                break;
-            }
-            width += charWidth;
-            i -= Character.charCount(codePoint);
-        }
-        return s.substring(i);
-    }
-
-    /**
-     * Truncation position for ellipsis.
-     */
-    public enum TruncatePosition {
-        /** Truncate at end: "Hello..." */
-        END,
-        /** Truncate at start: "...World" */
-        START,
-        /** Truncate in middle: "Hel...rld" */
-        MIDDLE
-    }
-
-    private static final String DEFAULT_ELLIPSIS = "...";
-
-    /**
-     * Truncates a string to fit within the given display width, adding an ellipsis.
-     * <p>
-     * Uses the default ellipsis ("...").
-     *
-     * @param s the source string
-     * @param maxWidth the maximum display width in columns (must be at least ellipsis width)
-     * @param position where to place the ellipsis
-     * @return the truncated string with ellipsis, or the original if it fits
-     */
-    public static String truncateWithEllipsis(String s, int maxWidth, TruncatePosition position) {
-        return truncateWithEllipsis(s, maxWidth, DEFAULT_ELLIPSIS, position);
-    }
-
-    /**
-     * Truncates a string to fit within the given display width, adding a custom ellipsis.
-     *
-     * @param s the source string
-     * @param maxWidth the maximum display width in columns (must be at least ellipsis width)
-     * @param ellipsis the ellipsis string to use (e.g., "...", "…", ">>")
-     * @param position where to place the ellipsis
-     * @return the truncated string with ellipsis, or the original if it fits
-     */
-    public static String truncateWithEllipsis(String s, int maxWidth, String ellipsis, TruncatePosition position) {
-        if (s == null || s.isEmpty()) {
-            return "";
-        }
-        int stringWidth = of(s);
-        if (stringWidth <= maxWidth) {
-            return s;
-        }
-
-        int ellipsisWidth = of(ellipsis);
-        if (maxWidth <= ellipsisWidth) {
-            // Not enough room for ellipsis, just clip
-            return substringByWidth(s, maxWidth);
-        }
-
-        int availableWidth = maxWidth - ellipsisWidth;
-
-        switch (position) {
-            case START:
-                return ellipsis + substringByWidthFromEnd(s, availableWidth);
-            case MIDDLE:
-                int leftWidth = (availableWidth + 1) / 2;
-                int rightWidth = availableWidth / 2;
-                return substringByWidth(s, leftWidth) + ellipsis + substringByWidthFromEnd(s, rightWidth);
-            case END:
-            default:
-                return substringByWidth(s, availableWidth) + ellipsis;
-        }
-    }
-
     private static boolean inRanges(int codePoint, int[] starts, int[] ends) {
         int idx = Arrays.binarySearch(starts, codePoint);
         if (idx >= 0) {
-            // Exact match on a start value - it's within the range
+            // 命中某个区间的起点，必然在区间内
             return true;
         }
-        // Insertion point: the index of the first element greater than codePoint
+        // 插入点 = 第一个大于 codePoint 的元素下标
         int insertionPoint = -(idx + 1);
-        // Check if codePoint falls within the preceding range
+        // 落在前一个区间内即为命中
         return insertionPoint > 0 && codePoint <= ends[insertionPoint - 1];
     }
 }

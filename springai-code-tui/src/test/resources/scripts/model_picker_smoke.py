@@ -8,7 +8,8 @@ session almost always has one), repeatedly opening the /model picker (type
 slash-command autocomplete menu permanently stuck on screen instead of being
 redrawn away, accumulating one extra stuck copy every couple of attempts.
 
-Root cause (see InlineDisplay#resizeDisplay in springai-tamboui-inline-patch):
+Root cause (formerly fixed in the deleted springai-tamboui-inline-patch module,
+InlineDisplay#resizeDisplay):
 the live region is one shared column — todo panel on top, slash-menu/picker
 in the middle, input box + status line pinned at the bottom. When the todo
 panel's row count dominates the top-vs-shifted heuristic (shiftAlignsBetter),

@@ -12,7 +12,7 @@
 
     <artifactId>springai-code-tui</artifactId>
     <name>springai-code-tui</name>
-    <description>基于 Spring AI 2.0 的代码编写智能体，TamboUI 单栏 TUI（纯 Java，原始 API）</description>
+    <description>基于 Spring AI 2.1 的代码编写智能体核心库（纯 Java 原始 API，桌面端复用其 agent 链路）</description>
 
     <dependencies>
         <dependency>
@@ -78,36 +78,11 @@
             <artifactId>spring-ai-mcp</artifactId>
         </dependency>
 
-        <!-- 行内显示差分渲染兼容层必须排在官方 TamboUI jar 前，优先提供同 FQN InlineDisplay。 -->
-        <dependency>
-            <groupId>io.github.javaside</groupId>
-            <artifactId>springai-tamboui-inline-patch</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>dev.tamboui</groupId>
-            <artifactId>tamboui-tui</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>dev.tamboui</groupId>
-            <artifactId>tamboui-widgets</artifactId>
-        </dependency>
-        <!-- 声明式 DSL（InlineApp / InlineToolkitRunner / scope 折叠面板 / textInput）：
-             固定在输入框上方、原地更新、用完收缩的计划面板靠它按 preferredSize 在每次重绘增减高度实现。 -->
-        <dependency>
-            <groupId>dev.tamboui</groupId>
-            <artifactId>tamboui-toolkit</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>dev.tamboui</groupId>
-            <artifactId>tamboui-jline3-backend</artifactId>
-        </dependency>
-
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
         </dependency>
-        <!-- OkHttp / TamboUI 的 JUL 日志统一进 Logback 文件，避免 stderr 撕裂行内界面。 -->
+        <!-- OkHttp 的 JUL 日志统一进 Logback 文件，避免与桌面端日志分流。 -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>jul-to-slf4j</artifactId>

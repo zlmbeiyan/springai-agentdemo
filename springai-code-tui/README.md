@@ -24,14 +24,14 @@ goal 循环。它不再提供可运行的命令行界面——**唯一交互入�
 ## 构建
 
 ```bash
-# 只构建本模块及其依赖（库产物 target/springai-code-tui.jar）
-mvn -pl springai-code-tui -am package -DskipTests
+# 只构建本模块（库产物 target/springai-code-tui.jar）
+mvn -pl springai-code-tui package -DskipTests
 
-# 测试（-am 不可省：compile 依赖同仓库 springai-tamboui-inline-patch）
-mvn -pl springai-code-tui -am test
+# 测试
+mvn -pl springai-code-tui test
 
 # 单个测试类
-mvn -pl springai-code-tui -am test -Dtest='SomeTest' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl springai-code-tui test -Dtest='SomeTest'
 ```
 
 ## 桌面端

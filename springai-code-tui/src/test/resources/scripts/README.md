@@ -12,7 +12,6 @@
 从**仓库根目录**先执行精确构建命令：
 
 ```bash
-mvn -q -pl springai-tamboui-inline-patch -am install -DskipTests
 mvn -q -pl springai-code-tui -am package -DskipTests
 mvn -q -pl springai-code-tui dependency:build-classpath -Dmdep.outputFile=target/cp.txt
 ```

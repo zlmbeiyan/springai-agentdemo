@@ -21,10 +21,9 @@
 
 不需要真实 key、不需要网络（不提交回合，无模型调用）。
 
-运行前<b>必须重新 package</b>（跑的是 target/classes，patch 模块还需 install），否则
+运行前<b>必须重新 package</b>（跑的是 target/classes），否则
 跑的是旧字节码——本脚本恰恰验的是「新布格」，旧字节码上跑会看到事故复现：
 
-    mvn -q -pl springai-tamboui-inline-patch install -DskipTests
     mvn -q -pl springai-code-tui package -DskipTests
     mvn -q -pl springai-code-tui dependency:build-classpath -Dmdep.outputFile=target/cp.txt
     /usr/bin/python3 src/test/resources/scripts/keycap_smoke.py

@@ -1,8 +1,8 @@
 package io.github.javaside.springai.codetui.agent.state;
 
-import dev.tamboui.text.CharWidth;
 import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import io.github.javaside.springai.codetui.agent.state.update.UiDirty;
+import io.github.javaside.springai.codetui.testutil.CharWidth;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

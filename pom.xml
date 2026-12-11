@@ -12,8 +12,8 @@
       所以父工程刻意保持中立，只通过 dependencyManagement 导入两个 BOM 来【统一版本】，
       但不会给任何模块强加 Spring Boot 依赖：
         - spring-ai-bom         : 统一所有 Spring AI 组件版本
-        - spring-boot-dependencies : 仅用于统一第三方库（如 logback、junit）和 boot 模块 starter 的版本
-      “导入 BOM” 只管版本、不引入任何实际依赖，因此 core/agent 仍然是纯净的非 Boot 工程。
+        - spring-boot-dependencies : 仅用于统一第三方库（如 reactor-test、snakeyaml）的版本
+      “导入 BOM” 只管版本、不引入任何实际依赖，因此这些模块仍是纯净的非 Boot 工程。
     -->
     <groupId>io.github.javaside</groupId>
     <artifactId>springai-agentdemo</artifactId>
@@ -21,7 +21,7 @@
     <packaging>pom</packaging>
 
     <name>springai-agentdemo</name>
-    <description>Spring AI 2.0 学习示例：原始 API（core/agent） vs 自动装配（boot）</description>
+    <description>Spring AI Agent 桌面版：JavaFX 前端 + code-tui 的 agent 核心</description>
     <inceptionYear>2026</inceptionYear>
 
     <licenses>
@@ -55,15 +55,13 @@
     </issueManagement>
 
     <modules>
-        <!-- 公共组件：模型配置加载 + 对话模型工厂，core / agent 共用 -->
+        <!-- 公共组件：模型配置加载 + 对话模型工厂 -->
         <module>springai-model-config</module>
-        <module>springai-core-demo</module>
-        <module>springai-agent-demo</module>
-        <module>springai-boot-demo</module>
-        <module>springai-jline-demo</module>
-        <module>springai-tamboui-demo</module>
+        <!-- 构建辅助：TamboUI 兼容层/shadow，code-tui compile 依赖，不发布到远程仓库 -->
         <module>springai-tamboui-inline-patch</module>
+        <!-- agent 核心 + 终端界面（桌面端复用其 agent 链路与 ConversationState） -->
         <module>springai-code-tui</module>
+        <!-- 本仓库的主角：JavaFX 桌面端，jpackage 打成自包含 exe -->
         <module>springai-code-tui-desktop</module>
     </modules>
 

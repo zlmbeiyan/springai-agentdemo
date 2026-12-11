@@ -16,11 +16,11 @@
       “导入 BOM” 只管版本、不引入任何实际依赖，因此这些模块仍是纯净的非 Boot 工程。
     -->
     <groupId>io.github.javaside</groupId>
-    <artifactId>springai-agentdemo</artifactId>
+    <artifactId>springai-agent</artifactId>
     <version>2.0.0</version>
     <packaging>pom</packaging>
 
-    <name>springai-agentdemo</name>
+    <name>springai-agent</name>
     <description>Spring AI Agent 桌面版：JavaFX 前端 + code-tui 的 agent 核心</description>
     <inceptionYear>2026</inceptionYear>
 
@@ -32,12 +32,12 @@
         </license>
     </licenses>
 
-    <url>https://github.com/javaside/springai-agentdemo</url>
+    <url>https://github.com/javaside/springai-agent</url>
 
     <scm>
-        <connection>scm:git:https://github.com/javaside/springai-agentdemo.git</connection>
-        <developerConnection>scm:git:https://github.com/javaside/springai-agentdemo.git</developerConnection>
-        <url>https://github.com/javaside/springai-agentdemo</url>
+        <connection>scm:git:https://github.com/javaside/springai-agent.git</connection>
+        <developerConnection>scm:git:https://github.com/javaside/springai-agent.git</developerConnection>
+        <url>https://github.com/javaside/springai-agent</url>
         <tag>HEAD</tag>
     </scm>
 
@@ -51,7 +51,7 @@
 
     <issueManagement>
         <system>GitHub Issues</system>
-        <url>https://github.com/javaside/springai-agentdemo/issues</url>
+        <url>https://github.com/javaside/springai-agent/issues</url>
     </issueManagement>
 
     <modules>

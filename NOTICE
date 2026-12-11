@@ -1,0 +1,39 @@
+springai-agent
+Copyright 2026 Xinghua Zhou (javaside)
+
+This product is licensed under the Apache License, Version 2.0.
+The full license text is in the LICENSE file at the repository root.
+
+本项目的前身是同作者的 springai-agentdemo（v1.x 时代的纯终端 TUI 版本）；
+2.0.0 起重构为「桌面端 + 核心库」两模块，代码与版权人延续，未引入其他作者的作品。
+
+--------------------------------------------------------------------------------
+第三方组件（打包产物内附）
+--------------------------------------------------------------------------------
+
+jpackage 生成的桌面分发（springai-code-tui-desktop）会把下列组件的 jar 打进
+app/lib/，它们各自仍受自己的许可证约束。权威条款以各组件 jar 内的
+META-INF/LICENSE、META-INF/NOTICE 或上游项目公布的内容为准；下表仅为索引，
+因依赖版本变动可能滞后。
+
+  Spring AI / Spring Framework / Spring Boot    Apache License 2.0
+  Project Reactor                               Apache License 2.0
+  Jackson（tools.jackson / com.fasterxml）      Apache License 2.0
+  Apache Tika Core                              Apache License 2.0
+  Apache HttpComponents Client 5                Apache License 2.0
+  OpenAI Java SDK / Anthropic Java SDK          Apache License 2.0
+  MCP Java SDK                                  MIT
+  SLF4J                                         MIT
+  Logback                                       EPL 1.0 或 LGPL 2.1（二选一）
+  OpenJFX（JavaFX Controls / Graphics / Web）   GPL v2 + Classpath Exception
+
+关于 JavaFX：其 Classpath Exception 允许把它与采用其他许可证的程序一起分发，
+前提是保留该例外条款与相应声明。OpenJFX 的 NOTICE 已随 JavaFX 模块的
+META-INF 一起进入分发产物，未做删改。
+
+--------------------------------------------------------------------------------
+商标
+--------------------------------------------------------------------------------
+
+DeepSeek、OpenAI、Anthropic、Claude 等名称与标识归各自所有者。本项目与上述
+公司无隶属或背书关系，仅为协议兼容的客户端实现。

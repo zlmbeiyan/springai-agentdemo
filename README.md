@@ -6,7 +6,7 @@
 给它一个任务，它会自己读代码、改文件、跑命令、跑测试；需要你拍板的地方（工具审批、计划确认、
 模型反问）会弹窗问，回答完继续干。
 
-**[⬇️ 下载桌面端](https://github.com/javaside/springai-agentdemo/releases/latest)** ·
+**[⬇️ 下载桌面端](https://github.com/javaside/springai-agent/releases/latest)** ·
 [变更日志](CHANGELOG.md) ·
 [参与贡献](docs/CONTRIBUTING.md) ·
 [安全策略](docs/SECURITY.md)

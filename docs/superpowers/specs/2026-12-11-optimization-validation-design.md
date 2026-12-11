@@ -11,7 +11,7 @@
 
 1. `FileSessionRepository.appendEvent` 与 `appendEvents` 在 `store.compute` 中复制整个事件列表并调用 `persist`；`persist` 在同一调用栈序列化整个 `SessionData` 并写临时文件、move。故每次 append 有同步磁盘 IO 且受该 key 的 ConcurrentHashMap 原子更新区间包围。累计字节量随事件历史增长；具体用户卡顿、10,000 条延迟与数量级收益尚未测量。
 2. `DesktopSettings.save` 将设置写为 `KEY=VALUE` 明文；`load` 对值原样读回。`PROVIDERS` 独立列出六家 provider，`CodeTuiApplication.createProviderRegistry` 另有构造逻辑。应进一步核对配置清单的实际漂移，不能仅据注释断言当前已漏配。
-3. 根 `pom.xml` 实际写有 `spring-ai.version=2.1.0`；用户提供的项目级指令描述仍称 2.0.x，存在指令与构建文件不一致的证据。升级/回退原因及其他版本绑定需单独核查。
+3. 根 `pom.xml` 写有 `spring-ai.version=2.1.0`；项目级指令 `AGENTS.md` 原称 2.0.x，已于 2026-12-11 修正为 2.1.0，指令与构建文件当前一致。升级/回退原因及其他版本绑定需单独核查。
 4. `HookExecutor`、`SkillCatalog`、`BackgroundTaskRegistry`、`GoalManager`、`Interjections`、`ModelContextWindows` 与 `VisionModels` 均存在。桌面端已接入 GoalManager 恢复与状态提示，因此“能力完全未接线”不成立；其余能力是否有间接接线须逐项追踪调用图，不以单纯引用计数代替用户可达性。
 5. `2026-12-10-desktop-only-interaction-design.md` 明确将 headless 删除作为已定决策，且 `CodeTuiApplication` 保留 `assemble`。恢复 headless 库 runner 属于推翻/修订该决策，必须由验证结果支持。
 
@@ -32,7 +32,7 @@
 
 ### C. Provider 单一来源
 
-- 盘点六家 provider 的构造参数、默认模型、上下文窗口、视觉与 thinking 能力、别名/特例；绘制现有配置来源矩阵，并对比 `config.env.example`、guide、desktop settings。
+- 盘点六家 provider 的构造参数、默认模型、上下文窗口、视觉与 thinking 能力、别名/特例；绘制现有配置来源矩阵，并对比 `springai-code-tui/src/package/bin/config.env.example`、`springai-code-tui/docs/guide/vision.md`、desktop settings。
 - 用 `ProviderSpec` 原型由注册表驱动设置面板和 registry 装配；验证公共字段能统一表达，provider 特例不被过度抽象。测试机器可检查示例 env 的 key 集合，不宜自动生成大段解释性文档。
 - 决策门：证明核心与 desktop 可共享该注册表且不会反向依赖 JavaFX 后，再决定注册表归属模块。
 

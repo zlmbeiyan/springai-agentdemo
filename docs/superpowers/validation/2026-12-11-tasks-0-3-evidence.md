@@ -45,7 +45,7 @@
 
 `ModelContextWindows` 用运行时环境变量解析自定义窗口与未知模型默认值；它不是逐 provider 静态元数据清单。`VisionModels` 是按模型名前缀的视觉能力 allowlist，粒度是模型而不是 provider。二者不能简单由 ProviderSpec 中一个“context window / vision capability”字段完全替代：需要模型级能力表和自定义覆盖规则。
 
-根 `pom.xml` 声明 Spring AI 2.1.0。仓库 `docs/implementation-map.md` 中 Provider 数量写六家。计划里提到的 `bin/config.env.example` 与 `docs/guide/vision.md` 在该路径不存在；本轮 `rg` 报路径不存在，因此尚未能核对这些具体文件。需重新定位仓库中实际示例配置和视觉指南，不能据此称它们存在或已漂移。
+根 `pom.xml` 声明 Spring AI 2.1.0。仓库 `docs/implementation-map.md` 中 Provider 数量写六家。计划里提到的 `bin/config.env.example` 与 `docs/guide/vision.md` 在仓库根节点不存在，但实际存在于核心模块内：`springai-code-tui/src/package/bin/config.env.example` 与 `springai-code-tui/docs/guide/vision.md`（后者在 `implementation-map.md` 与 `docs/guide/reference.md` 中以模块内相对路径正确引用）。路径已重新定位，待按实际位置核对示例配置与视觉指南的内容漂移。
 
 ### 原型/测试状态
 
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-定位实际 env 示例和 vision 文档；整理六家 provider 的默认模型解析、思考档位、上下文覆盖和视觉前缀来源。原型需要证明 Desktop Settings、registry 构造都能消费核心模块的纯 Java 描述，之后再写集合一致性测试并做反向变异确认。
+已定位实际路径（`springai-code-tui/src/package/bin/config.env.example` 与 `springai-code-tui/docs/guide/vision.md`）；下一步整理六家 provider 的默认模型解析、思考档位、上下文覆盖和视觉前缀来源。原型需要证明 Desktop Settings、registry 构造都能消费核心模块的纯 Java 描述，之后再写集合一致性测试并做反向变异确认。
 
 ## 本轮结论
 

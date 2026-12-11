@@ -53,7 +53,7 @@
 ## Task 3：ProviderSpec 单一注册表原型
 
 - [ ] 从 `CodeTuiApplication.createProviderRegistry`、`DesktopSettings.PROVIDERS`、`ModelContextWindows`、`VisionModels`、thinking 配置中提取现有六家 provider 差异矩阵。
-- [ ] 对比 `bin/config.env.example` 和视觉指南，记录当前一致/缺项及生成边界。
+- [ ] 对比 `springai-code-tui/src/package/bin/config.env.example` 和 `springai-code-tui/docs/guide/vision.md`，记录当前一致/缺项及生成边界。
 - [ ] 在临时原型中定义候选 `ProviderSpec`，至少覆盖 id、label、key/baseUrl/models env、模型提示、默认模型、上下文窗口、视觉和 thinking 能力；逐家验证无信息丢失。
 - [ ] 试接 registry 构造与 Desktop Settings 列表，检查核心模块不依赖 JavaFX，桌面模块仅消费核心 registry。
 - [ ] 新增集合一致性测试原型：注册表关键 env 集合与 example 文件匹配；验证新增/删除 provider 时测试能红。

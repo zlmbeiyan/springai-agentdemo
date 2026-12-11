@@ -6,12 +6,12 @@
 
 ## 项目概览
 
-Spring AI 的**编码智能体桌面客户端**（Apache-2.0），主线是 Spring AI 2.0：
+Spring AI 的**编码智能体桌面客户端**（Apache-2.0），主线是 Spring AI 2.1：
 界面层是 `springai-code-tui-desktop`（JavaFX），agent 链路（工具循环、审批、会话、子 Agent）
 复用 `springai-code-tui`，两者之间只隔一层 `AgentListener` 接缝。桌面端用 `jpackage`
 打成自包含 exe（内含 JRE）。**桌面端是唯一交互入口，命令行 TUI 与 headless 形态已移除。**
 
-- 技术栈：Java 17、Maven 3.9+、Spring AI 2.0.x（BOM 统一版本；这些模块**都不用** Spring Boot）。
+- 技术栈：Java 17、Maven 3.9+、Spring AI 2.1.0（BOM 统一版本；这些模块**都不用** Spring Boot）。
 - 文档语言：中文（注释、错误消息、提交正文均为中文，这是仓库常态）。
 
 ## 仓库结构

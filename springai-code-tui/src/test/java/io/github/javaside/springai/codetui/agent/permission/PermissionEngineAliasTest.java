@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -57,6 +58,7 @@ class PermissionEngineAliasTest {
 
     @Test
     @DisplayName("deny 折叠大小写：/etc/** 拦得住 /ETC/passwd")
+    @Tag("windows-baseline")
     void denyFoldsCase(@TempDir Path root) {
         PermissionEngine e = engine(root,
                 PermissionRule.parse("Write(/etc/**)", PermissionBehavior.DENY, RuleScope.USER));
@@ -66,6 +68,7 @@ class PermissionEngineAliasTest {
 
     @Test
     @DisplayName("deny 折叠大小写：规则写大写、目标写小写同样命中")
+    @Tag("windows-baseline")
     void denyFoldsCaseInRule(@TempDir Path root) {
         PermissionEngine e = engine(root,
                 PermissionRule.parse("Write(/ETC/**)", PermissionBehavior.DENY, RuleScope.USER));
@@ -86,6 +89,7 @@ class PermissionEngineAliasTest {
 
     @Test
     @DisplayName("ask 规则同样折叠（它与 deny 同属「问一下无害」的方向）")
+    @Tag("windows-baseline")
     void askFoldsCase(@TempDir Path tempDir) throws IOException {
         // ACCEPT_EDITS：工作区内的写本会被模式默认直接放行，ask 规则命中才会退回询问，
         // 断言因此能区分「折叠了」与「没折叠」；DEFAULT 下两种结论都是 ASK，测不出东西。
@@ -125,6 +129,7 @@ class PermissionEngineAliasTest {
 
     @Test
     @DisplayName("deny 认符号链接解析后的写法：经 link 指向被禁目录也拦得住")
+    @Tag("windows-baseline")
     void denyFollowsSymlink(@TempDir Path tempDir) throws Exception {
         Path root = realRoot(tempDir);
         Path secret = Files.createDirectories(root.resolve("secret"));
@@ -164,6 +169,7 @@ class PermissionEngineAliasTest {
 
     @Test
     @DisplayName("运行期加的会话规则也要有折叠孪生（否则「本会话不再问」的 deny 形态漏折）")
+    @Tag("windows-baseline")
     void sessionRulesAlsoFold(@TempDir Path root) {
         PermissionEngine e = engine(root);
         e.addSessionRule(PermissionRule.parse("Write(/etc/**)", PermissionBehavior.DENY, RuleScope.SESSION));
@@ -199,6 +205,7 @@ class PermissionEngineAliasTest {
      */
     @Test
     @DisplayName("★ 安全支点：相对 pattern 的 allow 仍不折叠——allow Write(src/**) 放行不了 <root>/SRC/x.txt")
+    @Tag("windows-baseline")
     void allowDoesNotFoldRelativePattern(@TempDir Path tempDir) throws IOException {
         Path root = realRoot(tempDir);
         PermissionEngine e = engine(root,

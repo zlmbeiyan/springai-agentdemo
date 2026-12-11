@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +37,16 @@ class PermissionCallbackBackgroundTest {
         }
         @Override public String call(String input) { invoked.incrementAndGet(); return "done"; }
         @Override public String call(String input, ToolContext ctx) { return call(input); }
+    }
+
+    /**
+     * 后台用例的写目标。必须<b>落在可写白名单内</b>（家目录），且反斜杠要转义：
+     * 相对路径在 root 为 null 的测试引擎下会被判成「项目与家目录之外的系统位置」→ ASK，
+     * 而后台不得弹面板 → 直接被拒，用例就验不到它想验的那件事。
+     */
+    private static String homeFilePayload() {
+        String p = Path.of(System.getProperty("user.home"), "codetui-bg-test.txt").toString();
+        return "{\"filePath\":\"" + p.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
     }
 
     /** 后台调用的 ToolContext：turnId=-1 + backgroundTaskId。用 LinkedHashMap 固定迭代序。 */
@@ -107,7 +118,9 @@ class PermissionCallbackBackgroundTest {
         PermissionCallback pc = new PermissionCallback(spy, engine,
                 (turnId, req) -> { throw new AssertionError("ALLOW 不该问"); });
 
-        assertEquals("done", pc.call("{}", backgroundCtx("task_ab12")));
+        // 入参必须能取到判定目标：空入参会让 Write 落到「目标不可核实 → ASK」，
+        // 而后台不得弹面板 → 直接被拒，这条用例就验不到「命中 allow 规则照常执行」这件事了。
+        assertEquals("done", pc.call(homeFilePayload(), backgroundCtx("task_ab12")));
         assertEquals(1, spy.invoked.get(), "命中 allow 规则的后台调用照常执行");
     }
 
@@ -131,6 +144,8 @@ class PermissionCallbackBackgroundTest {
         PermissionCallback pc = new PermissionCallback(spy, engine,
                 (turnId, req) -> { throw new AssertionError("BYPASS 档不该产生任何询问"); });
 
+        // 入参故意留空：BYPASS 在「目标不可核实」那步之前就 return 了，
+        // 空入参照常放行——这正好钉住「本档下不得产生任何 ASK」的不变量。
         assertEquals("done", pc.call("{}", backgroundCtx("task_ab12")));
         assertEquals("done", pc.call("{}", foregroundCtx(1L, null)));
         assertEquals(2, spy.invoked.get());

@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.media;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -43,6 +44,7 @@ class ImageAttachmentDetectorTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void detectsAbsolutePathOutsideRoot() throws Exception {
         Path p = png(outside, "shot.png");
         List<DetectedImage> got = detect("看下 " + p + " 这个");
@@ -71,6 +73,7 @@ class ImageAttachmentDetectorTest {
      * 「从桌面拖中文截图」（默认文件名就带空格）完全失效。
      */
     @Test
+    @Tag("windows-baseline")
     void handlesBackslashEscapedSpaces() throws Exception {
         Path p = png(outside, "截屏 2026-08-02.png");
         String dragged = p.toString().replace(" ", "\\ ");
@@ -110,6 +113,7 @@ class ImageAttachmentDetectorTest {
      * 的那两张恰好整词成立）。识别器必须把未解析的路径样碎片向后按空格拼回真实文件。
      */
     @Test
+    @Tag("windows-baseline")
     void rejoinsUnescapedSpacePathsFromBatchDrag() throws Exception {
         Path plain = png(outside, "shot-a.png");
         Path spaced = png(outside, "截屏 2026-10-13 09.41.22.png");
@@ -136,6 +140,7 @@ class ImageAttachmentDetectorTest {
 
     /** 拼接到下一个路径样词（以 / 开头）必须停手——那是下一张图，不是文件名续段。 */
     @Test
+    @Tag("windows-baseline")
     void rejoinStopsAtNextAbsolutePath() throws Exception {
         Path first = png(outside, "截屏 一.png");
         Path second = png(outside, "截屏 二.png");

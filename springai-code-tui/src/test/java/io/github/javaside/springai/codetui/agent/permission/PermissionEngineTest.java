@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -425,6 +426,7 @@ class PermissionEngineTest {
 
         @Test
         @DisplayName("命令取前缀、文件取该文件本身（最窄授权）")
+        @Tag("windows-baseline")
         void suggestedRules(@TempDir Path root) {
             PermissionEngine e = engine(root, PermissionMode.DEFAULT);
             Path f = root.resolve("a.txt");

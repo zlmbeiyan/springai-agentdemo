@@ -23,14 +23,32 @@ class PermissionEnginePlanModeTest {
                 PermissionMode.PLAN);
     }
 
+    /**
+     * 路径 → 入参 JSON。反斜杠必须转义：Windows 上 {@code C:\Users\...} 里的 {@code \U} 是非法
+     * JSON 转义，解析失败的入参会让判定目标变成 null，用例就会在「目标取不出来」的分支上
+     * 得到与意图无关的结论（本类曾因此有两条用例一直绿在错误的原因上）。
+     */
+    private static String pathJson(String raw) {
+        return "{\"filePath\":\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+    }
+
+    private static String pathJson(Path p) {
+        return pathJson(p.toString());
+    }
+
+    /** 任意字段的路径入参（{@code Grep}/{@code Glob} 的字段名是 {@code path}，不是 {@code filePath}）。 */
+    private static String fieldJson(String field, Path p) {
+        return "{\"" + field + "\":\"" + p.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+    }
+
     @Test
     @DisplayName("只读工具照常放行（计划模式要能调查）")
     void readOnlyStillAllowed(@TempDir Path root) {
         PermissionEngine e = plan(root);
         assertEquals(PermissionBehavior.ALLOW,
-                e.decide("Read", "{\"filePath\":\"" + root.resolve("a.txt") + "\"}").behavior());
+                e.decide("Read", pathJson(root.resolve("a.txt"))).behavior());
         assertEquals(PermissionBehavior.ALLOW,
-                e.decide("Grep", "{\"path\":\"" + root + "\"}").behavior());
+                e.decide("Grep", fieldJson("path", root)).behavior());
         assertEquals(PermissionBehavior.ALLOW,
                 e.decide("Bash", "{\"command\":\"git status\"}").behavior(),
                 "只读命令白名单在 PLAN 下同样放行");
@@ -41,7 +59,7 @@ class PermissionEnginePlanModeTest {
     void mutationsDenied(@TempDir Path root) {
         PermissionEngine e = plan(root);
 
-        PermissionDecision write = e.decide("Write", "{\"filePath\":\"" + root.resolve("a.txt") + "\"}");
+        PermissionDecision write = e.decide("Write", pathJson(root.resolve("a.txt")));
         assertEquals(PermissionBehavior.DENY, write.behavior(), "PLAN 下写文件必须 DENY，不是 ASK");
         assertTrue(write.reason().contains("ExitPlanMode"),
                 "拒绝串必须指路，否则模型只会反复重试同一个写操作：" + write.reason());
@@ -80,7 +98,7 @@ class PermissionEnginePlanModeTest {
         assertTrue(rm.reason().contains("ExitPlanMode"), "仍要指路");
 
         assertEquals(PermissionBehavior.DENY,
-                e.decide("Write", "{\"filePath\":\"" + System.getProperty("user.home") + "/.ssh/authorized_keys\"}")
+                e.decide("Write", pathJson(System.getProperty("user.home") + "/.ssh/authorized_keys"))
                         .behavior());
     }
 
@@ -88,7 +106,7 @@ class PermissionEnginePlanModeTest {
     @DisplayName("但读密钥在 PLAN 下仍是 ASK——PLAN 承诺的是「不动手」，不是「不读」")
     void readingSecretsStillAsks(@TempDir Path root) {
         assertEquals(PermissionBehavior.ASK,
-                plan(root).decide("Read", "{\"filePath\":\"" + System.getProperty("user.home") + "/.ssh/id_rsa\"}")
+                plan(root).decide("Read", pathJson(System.getProperty("user.home") + "/.ssh/id_rsa"))
                         .behavior());
     }
 
@@ -98,13 +116,13 @@ class PermissionEnginePlanModeTest {
         PermissionEngine denied = plan(root,
                 PermissionRule.parse("Read(**/secret.txt)", PermissionBehavior.DENY, RuleScope.USER));
         assertEquals(PermissionBehavior.DENY,
-                denied.decide("Read", "{\"filePath\":\"" + root.resolve("secret.txt") + "\"}").behavior(),
+                denied.decide("Read", pathJson(root.resolve("secret.txt"))).behavior(),
                 "deny 排第 1 步，PLAN 不改变它");
 
         PermissionEngine allowed = plan(root,
                 PermissionRule.parse("Write(**/notes.md)", PermissionBehavior.ALLOW, RuleScope.USER));
         assertEquals(PermissionBehavior.ALLOW,
-                allowed.decide("Write", "{\"filePath\":\"" + root.resolve("notes.md") + "\"}").behavior(),
+                allowed.decide("Write", pathJson(root.resolve("notes.md"))).behavior(),
                 "allow 规则排在模式默认之前，故 PLAN 下也放行——这是决策顺序的既定语义");
     }
 }

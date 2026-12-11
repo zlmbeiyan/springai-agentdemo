@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -75,6 +76,7 @@ class PermissionEngineRemoveRuleTest {
      */
     @Test
     @DisplayName("删 deny 之后，折叠形态也跟着不再命中")
+    @Tag("windows-baseline")
     void removedDenyStopsMatchingFoldedForm(@TempDir Path root) {
         PermissionEngine e = engine(root);
         PermissionRule deny = PermissionRule.parse("Write(/etc/**)",

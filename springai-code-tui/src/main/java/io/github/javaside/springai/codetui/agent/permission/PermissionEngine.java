@@ -504,6 +504,35 @@ public final class PermissionEngine {
             return PermissionDecision.askOnly(danger);
         }
 
+        // 2.5 目标不可核实——声明了目标字段却取不出值。
+        //
+        // 触发条件有两类，实测都发生过：①入参 JSON 非法或字段名写错（模型给 file_path 而登记的是
+        // filePath、Windows 路径拼出非法转义）；②取到了但不是合法路径（非法路径字符）。
+        //
+        // 为什么必须在这里堵住：上面两步对 null 目标<b>全部失去判据</b>——deny 规则没得比，
+        // DangerousPaths 的 checkRead/checkWrite 对 null 一律返回「不危险」，于是判定一路走到
+        // allow 规则与模式默认，而 PLAN 下 Read 的默认是 ALLOW。实测后果：读 ~/.ssh/id_rsa
+        // 的调用<b>一次都不问</b>就放行。这与「护栏不是牢笼」不冲突：人确认了照样能做，
+        // 不能接受的是「问都不问」。
+        //
+        // 位置刻意在 deny 之后、ask/allow 规则之前：deny 是明令仍该先赢；而 allow 规则同样
+        // 无从核实（模式比的是目标，目标都没有），放它过去等于让宽规则覆盖掉一条无法验证的调用。
+        // BYPASS 走不到这里——那条分支在上面就 return 了，「本档不得产生任何 ASK」的不变量不受影响。
+        String unverifiable = unverifiableReason(entry, target, path);
+        if (unverifiable != null) {
+            // PLAN 下的同一条特例（同第 2 步）：PLAN 本来就会拒的，这里不得把它降级成「可当场批准」。
+            // 少了这段，PLAN 下一条入参残缺的 Write 会从 DENY 变成 ASK——审批面板一按就真写了。
+            // 判据复用 decideByPlanMode，不另写一套；只读操作在那边是 ALLOW，故不满足 DENY 条件，
+            // 仍落到下面的 askOnly。
+            if (mode == PermissionMode.PLAN) {
+                PermissionDecision planned = decideByPlanMode(entry, target, split);
+                if (planned != null && planned.behavior() == PermissionBehavior.DENY) {
+                    return planned;
+                }
+            }
+            return PermissionDecision.askOnly(unverifiable);
+        }
+
         // 3. （预留插槽：工具自审 PermissionAware。本期无实现方，期 3 有需要时插在这里）
 
         // 4. ask 规则
@@ -783,6 +812,36 @@ public final class PermissionEngine {
             default:
                 return null;
         }
+    }
+
+    /**
+     * 「目标存在但取不出来」的人话原因；能核实则返回 {@code null}。
+     *
+     * <p>这是 {@link #doDecide} 第 2.5 步的判据。它兜的是<b>整条判定链的共同前提</b>：
+     * 规则匹配、内置危险检查、模式默认，三者比的都是「目标」；目标没有，三者就都变成了
+     * 「不表态」。不表态在 allow 方向上是危险的，所以这里一律转成 {@link PermissionDecision#askOnly}。
+     *
+     * <p><b>INTERNAL 工具豁免</b>：它们的路径已被库侧钳死在自己的目录内
+     * （见 {@link ToolRegistry} 类注释里记忆工具那段），核实不了也没有可失守的东西；
+     * 豁免是为了不让「记忆工具参数手滑」变成一次无意义的弹窗——误报也是成本。
+     *
+     * <p>返回原因里刻意带上字段名：模型看到「filePath 缺失」比看到「无法判定」更容易自我纠正。
+     */
+    private static String unverifiableReason(ToolRegistry.Entry entry, String target, Path path) {
+        if (entry.targetField() == null || entry.category() == ToolCategory.INTERNAL) {
+            return null;                                  // 本就没有目标字段：TodoWrite / Task / ExitPlanMode…
+        }
+        String field = entry.targetField();
+        String what = entry.pathTarget() ? "文件路径" : "判定目标";
+        if (target == null) {
+            return "读不到" + what + "（入参里 " + field + " 缺失、不是字符串或为空），"
+                    + "无法核实这次 " + entry.name() + " 会不会碰敏感路径，请人工判断";
+        }
+        if (entry.pathTarget() && path == null) {
+            return "判定目标不是合法路径（" + field + "=" + target + "），"
+                    + "无法核实这次 " + entry.name() + " 会不会碰敏感路径，请人工判断";
+        }
+        return null;
     }
 
     /** 模式默认；返回 null 表示「模式不表态」，交给兜底 ASK。 */

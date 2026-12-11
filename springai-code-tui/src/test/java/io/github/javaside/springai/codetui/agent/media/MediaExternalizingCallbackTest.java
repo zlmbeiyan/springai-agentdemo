@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.media;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -70,6 +71,7 @@ class MediaExternalizingCallbackTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void readBinaryFile_referencesOriginalPath_noCopy(@TempDir Path root) throws Exception {
         Path img = root.resolve("shot.png");
         Files.write(img, png());
@@ -83,6 +85,7 @@ class MediaExternalizingCallbackTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void readBinaryFile_shortIdWellFormed_noRawBytesLeak(@TempDir Path root) throws Exception {
         Path img = root.resolve("shot2.png");
         Files.write(img, png());
@@ -100,6 +103,7 @@ class MediaExternalizingCallbackTest {
      *  但磁盘文件是 PNG。判据须看「磁盘文件按魔数是不是文本」，非文本 → 引用。这是线上真实漏检
      *  （session 20260713T070248 的 75835 字符 Read 结果未被外置）。 */
     @Test
+    @Tag("windows-baseline")
     void readPngAsHexdumpText_stillExternalizedAsImage(@TempDir Path root) throws Exception {
         Path img = root.resolve("15_user_developer.png");
         Files.write(img, png());
@@ -138,6 +142,7 @@ class MediaExternalizingCallbackTest {
      * 非文本文件 → 复制进 artifacts 外置成引用（与用户附件同策略），字节绝不进模型。
      */
     @Test
+    @Tag("windows-baseline")
     void readOutsideRootPng_stillExternalizedAsImage_neverLeaksBytes(@TempDir Path root) throws Exception {
         Path outside = root.resolveSibling("outside-" + System.nanoTime() + ".png");
         Files.write(outside, png());
@@ -168,6 +173,7 @@ class MediaExternalizingCallbackTest {
      * 修复：artifacts 内是内容寻址产物（文件名=内容哈希），Read 时须沿用内容哈希。
      */
     @Test
+    @Tag("windows-baseline")
     void readArtifactsCopy_keepsContentHashId_matchingUserAttachment(@TempDir Path root) throws Exception {
         MediaArtifactStore store = new MediaArtifactStore(root.resolve(".codetui/artifacts"), root);
         MediaArtifact a = store.put(png(), null, "QQ.png");   // 附件侧：内容哈希命名
@@ -197,6 +203,7 @@ class MediaExternalizingCallbackTest {
      * 这是 session 20260823T142540 的 PNG 字节泄漏在磁盘满/目录不可写时的安全回归。
      */
     @Test
+    @Tag("windows-baseline")
     void readOutsideRootPng_storeFailure_omitsHexdumpInsteadOfReturningRaw(@TempDir Path root) throws Exception {
         Path outside = root.resolveSibling("outside-fail-" + System.nanoTime() + ".png");
         Files.write(outside, png());

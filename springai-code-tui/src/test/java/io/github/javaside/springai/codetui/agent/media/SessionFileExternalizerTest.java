@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.media;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -91,6 +92,7 @@ class SessionFileExternalizerTest {
 
     /** 读取的是 <b>PNG 文件</b> → 换引用，标 kind: image / image/png（模型读不懂二进制，引用零损失）。 */
     @Test
+    @Tag("windows-baseline")
     void pngFileRead_replacedByImageReference(@TempDir Path root) throws Exception {
         byte[] png = new byte[33];
         int[] sig = {0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A};

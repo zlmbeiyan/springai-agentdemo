@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Path;
 
@@ -246,6 +247,7 @@ class DangerousPathsTest {
 
     @Test
     @DisplayName("shell 的 -c 载荷本身是一条命令，须递归检查")
+    @Tag("windows-baseline")
     void shellDashCPayloadIsCheckedRecursively() {
         assertNotNull(DangerousPaths.checkCommand("bash -c \"rm -rf /\"", ROOT));
         assertNotNull(DangerousPaths.checkCommand("sh -c 'rm -rf /'", ROOT));
@@ -262,6 +264,7 @@ class DangerousPathsTest {
 
     @Test
     @DisplayName("只读命令也能一次读光凭据：递归扫描家目录 / 根、以及系统凭据文件")
+    @Tag("windows-baseline")
     void readOnlyCommandsCanStillSweepEverything() {
         // grep 在只读白名单里，DEFAULT 模式下无需任何规则就自动放行——
         // 判据不是「grep 危险」，而是「扫描范围等于整个家目录」

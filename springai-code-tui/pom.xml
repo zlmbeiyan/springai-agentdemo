@@ -6,13 +6,31 @@
 
     <parent>
         <groupId>io.github.javaside</groupId>
-        <artifactId>springai-agentdemo</artifactId>
+        <artifactId>springai-agent</artifactId>
         <version>2.0.0</version>
     </parent>
 
     <artifactId>springai-code-tui</artifactId>
     <name>springai-code-tui</name>
     <description>基于 Spring AI 2.1 的代码编写智能体核心库（纯 Java 原始 API，桌面端复用其 agent 链路）</description>
+
+    <properties>
+        <!--
+          Windows 测试基线（见 docs/windows-test-baseline.md）。
+
+          有一批用例断言依赖 POSIX 前提（/ 分隔符、/etc/shadow、大小写敏感、>&2、把 Windows 路径
+          原样塞进 JSON 字面量），在 Windows 上必然失败。它们此前是「常红」状态，后果不是难看，
+          而是把<b>新回归藏在噪音里</b>——测试永远红，红就失去意义。
+
+          处置：给这些方法打 @Tag("windows-baseline")，由下面 Windows 激活的 profile 排除。
+          默认空白 = 不排除任何用例，所以 macOS / Linux / CI 的行为完全不变。
+
+            排除后（本机默认）      mvn test                    → 只跑与平台无关的用例
+            连基线一起跑            mvn test -Dexcluded.test.groups=none
+            只跑基线（排查用）      mvn test -Dexcluded.test.groups=none -Dgroups=windows-baseline
+        -->
+        <excluded.test.groups></excluded.test.groups>
+    </properties>
 
     <dependencies>
         <dependency>
@@ -143,8 +161,26 @@
                     <systemPropertyVariables>
                         <codetui.log.dir>${project.build.directory}/test-logs</codetui.log.dir>
                     </systemPropertyVariables>
+                    <!-- Windows 基线用例的排除开关：见本 pom 顶部 properties 的说明。
+                         空白默认值 = 不排除；Windows profile 把它设为 windows-baseline。 -->
+                    <excludedGroups>${excluded.test.groups}</excludedGroups>
                 </configuration>
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- 仅 Windows 激活：把 @Tag("windows-baseline") 的用例排除在默认构建之外 -->
+        <profile>
+            <id>windows-test-baseline</id>
+            <activation>
+                <os>
+                    <family>Windows</family>
+                </os>
+            </activation>
+            <properties>
+                <excluded.test.groups>windows-baseline</excluded.test.groups>
+            </properties>
+        </profile>
+    </profiles>
 </project>

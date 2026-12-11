@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -121,6 +122,7 @@ class DangerousPathsTableCoverageTest {
 
     @Test
     @DisplayName("密钥文件名 / 扩展名两张表逐条生效（读方向）")
+    @Tag("windows-baseline")
     void everySecretEntryBites() throws Exception {
         eachEntryBites("SECRET_FILES",
                 n -> DangerousPaths.checkRead(Path.of(HOME, n), ROOT));

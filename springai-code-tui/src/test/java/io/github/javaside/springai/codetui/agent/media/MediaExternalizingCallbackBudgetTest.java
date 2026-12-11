@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.media;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
@@ -70,6 +71,7 @@ class MediaExternalizingCallbackBudgetTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void ctxBudgetWinsOverConstructorBudget() throws Exception {
         png();
         VisionBudget exhausted = exhaustedBudget(1);
@@ -80,6 +82,7 @@ class MediaExternalizingCallbackBudgetTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void fallsBackToConstructorBudgetWhenCtxHasNone() throws Exception {
         png();
         VisionBudget exhausted = exhaustedBudget(1);
@@ -88,6 +91,7 @@ class MediaExternalizingCallbackBudgetTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void noBudgetAnywhereMeansNotExhausted() throws Exception {
         png();
         // MCP 形态：构造 budget=null、ctx 也没有 → 恒 false（与引入本功能前一致）

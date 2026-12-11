@@ -61,6 +61,17 @@ class PermissionCallbackTest {
         return new ToolContext(Map.of("turnId", turnId));
     }
 
+    /**
+     * 路径 → 入参 JSON，反斜杠必须转义。
+     *
+     * <p>不转义时 {@code C:\Users\...} 里的 {@code \U} 是非法 JSON 转义，{@code ToolTargets} 按契约
+     * 返回 null，判定就落到「目标不可核实」那条分支上——用例看起来是绿的，验的却不是它写的那件事。
+     * Windows 上必须走这个方法。
+     */
+    private static String pathJson(Path p) {
+        return "{\"filePath\":\"" + p.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+    }
+
     /** 轮询等到列表至少有 n 个元素；超时即失败（绝不无限等）。 */
     private static void awaitSize(List<?> list, int n) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
@@ -86,7 +97,7 @@ class PermissionCallbackTest {
         PermissionCallback cb = new PermissionCallback(tool, engine(root, PermissionMode.DEFAULT),
                 (t, r) -> { throw new AssertionError("ALLOW 不该弹审批"); });
 
-        assertEquals("OK", cb.call("{\"filePath\":\"" + root.resolve("a.txt") + "\"}", ctx(1L)));
+        assertEquals("OK", cb.call(pathJson(root.resolve("a.txt")), ctx(1L)));
         assertTrue(tool.called.get());
     }
 
@@ -505,7 +516,7 @@ class PermissionCallbackTest {
                 (t, r) -> { throw new AssertionError("只读工具不该弹审批"); });
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> cb.call("{\"filePath\":\"" + root.resolve("a.txt") + "\"}", ctx(1L)));
+                () -> cb.call(pathJson(root.resolve("a.txt")), ctx(1L)));
         assertEquals("工具炸了", ex.getMessage());
     }
 
@@ -571,7 +582,7 @@ class PermissionCallbackTest {
 
         assertEquals("Read", cb.getToolDefinition().name());
         assertSame(tool.getToolDefinition().name(), cb.getToolDefinition().name());
-        assertEquals("OK", cb.call("{\"filePath\":\"" + root.resolve("a.txt") + "\"}"));
+        assertEquals("OK", cb.call(pathJson(root.resolve("a.txt"))));
         assertTrue(tool.called.get());
     }
 

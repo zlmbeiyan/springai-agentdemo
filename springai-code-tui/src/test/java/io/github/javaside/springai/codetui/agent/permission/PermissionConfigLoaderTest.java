@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -189,6 +190,7 @@ class PermissionConfigLoaderTest {
 
     @Test
     @DisplayName("Critical 续：项目层的全域路径 glob 也是通配放行的一种写法")
+    @Tag("windows-baseline")
     void projectLayerCannotGrantUniversalGlobAllow(@TempDir Path dir) throws Exception {
         Path project = dir.resolve("project.json");
         // 这几个 glob 实测命中 /etc/passwd、~/.ssh/id_rsa、~/.aws/credentials——

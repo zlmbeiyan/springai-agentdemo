@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.media;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -184,6 +185,7 @@ class FileReferenceParserTest {
      * {@code resolveInRoot} 解链后拿到的<b>真实</b>文件名才带换行，恰好就是 fallback 读的那个。
      */
     @Test
+    @Tag("windows-baseline")
     void fallbackNameFromDiskIsSanitized() throws Exception {
         Path weird = root.resolve("a\nb.png");
         Files.writeString(weird, "x");

@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.agent.state;
 import io.github.javaside.springai.codetui.agent.state.DiffRenderer.DiffLine;
 import io.github.javaside.springai.codetui.agent.state.DiffRenderer.Type;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -33,6 +34,7 @@ class DiffRendererTest {
 
     /** edit：能读到原文件时，改动行标真实行号，并带上下 CONTEXT。 */
     @Test
+    @Tag("windows-baseline")
     void edit_withRealFile_realLineNumbers_andContext() {
         Path f = ROOT.resolve("A.java");
         List<String> file = List.of("l1", "l2", "old", "l4", "l5");   // "old" 在第 3 行
@@ -65,6 +67,7 @@ class DiffRendererTest {
 
     /** edit：读不到文件（null）时降级——无 CONTEXT，相对行号从 1 起。 */
     @Test
+    @Tag("windows-baseline")
     void edit_fileUnreadable_degradesToRelative() {
         Path f = ROOT.resolve("Ghost.java");
         DiffRenderer r = withFiles(Map.of());   // 空：reader 返回 null
@@ -80,6 +83,7 @@ class DiffRendererTest {
 
     /** LCS：共享行识别为 CONTEXT，只对差异部分增删。 */
     @Test
+    @Tag("windows-baseline")
     void edit_lcs_keepsSharedLinesAsContext() {
         Path f = ROOT.resolve("B.txt");
         List<String> file = List.of("keep", "drop", "tail");
@@ -101,6 +105,7 @@ class DiffRendererTest {
 
     /** write 新文件（读不到）：整篇全 ADD，行号 1..N。 */
     @Test
+    @Tag("windows-baseline")
     void write_newFile_allAdd() {
         Path f = ROOT.resolve("New.txt");
         DiffRenderer r = withFiles(Map.of());
@@ -117,6 +122,7 @@ class DiffRendererTest {
 
     /** write 覆盖已有文件：与旧内容做 diff（有 DEL 有 ADD）。 */
     @Test
+    @Tag("windows-baseline")
     void write_overwriteExisting_diffsAgainstOld() {
         Path f = ROOT.resolve("Exist.txt");
         DiffRenderer r = withFiles(Map.of(f.toString(), List.of("x", "y")));
@@ -151,6 +157,7 @@ class DiffRendererTest {
 
     /** 字段名容错：下划线 file_path 也能解析（老版本 / 其它命名）。 */
     @Test
+    @Tag("windows-baseline")
     void fieldAlias_underscoreFilePath_alsoWorks() {
         Path f = ROOT.resolve("Alias.txt");
         DiffRenderer r = withFiles(Map.of());
@@ -162,6 +169,7 @@ class DiffRendererTest {
 
     /** 主体超长时截断并补一行 TRUNCATED。 */
     @Test
+    @Tag("windows-baseline")
     void largeAdd_isTruncated() {
         Path f = ROOT.resolve("Big.txt");
         DiffRenderer r = withFiles(Map.of());

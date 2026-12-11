@@ -9,6 +9,7 @@ import io.github.javaside.springai.codetui.agent.tools.ToolEventCallback;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -67,6 +68,7 @@ class AgentToolsTodoReminderEndToEndTest {
 
     @Test
     @DisplayName("真实装配：TodoWrite 建清单 → git commit 武装 → 下一个调用结果尾部带可照抄提醒")
+    @Tag("windows-baseline")
     void completionEvent_throughRealDecoratedChain_appendsReminder(@TempDir Path unused) throws Exception {
         Files.writeString(root.resolve("note.txt"), "内容");
         initGitRepo();

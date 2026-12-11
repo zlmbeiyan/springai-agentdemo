@@ -10,7 +10,12 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 钩子进程执行：{@code sh -c command}、cwd=root、stdin 喂 JSON payload。
+ * 钩子进程执行：{@code <shell> -c command}、cwd=root、stdin 喂 JSON payload。
+ *
+ * <p><b>解释器由 {@link HookShell} 决定，不在这里写死</b>：POSIX 上通常就是 {@code sh -c}；
+ * Windows 上优先找 {@code sh.exe}/{@code bash.exe}（Git for Windows），找不到才退到
+ * {@code cmd.exe /c} 并打一条 WARN。早先这里硬编码 {@code "sh"}，干净 Windows 机器上
+ * 钩子会永远静默不生效——正是「永不抛」契约把它变成了无迹可寻的哑火。
  *
  * <p><b>读线程的必要性</b>：若先 waitFor 再读输出，钩子写满管道缓冲（通常 64KB）后会阻塞在
  * write 上、永远退不出——prettier 这类多输出钩子会把自身卡到超时被杀。故先起两个守护读线程
@@ -31,12 +36,12 @@ public final class HookExecutor {
     public static HookResult execute(HookDefinition def, String payloadJson, Path root) {
         Process p;
         try {
-            p = new ProcessBuilder("sh", "-c", def.command())
+            p = new ProcessBuilder(HookShell.argv(def.command()))
                     .directory(root.toFile())
                     .start();
         } catch (IOException e) {
-            log.warn("钩子进程启动失败（{}）：{}", def.command(), e.toString());
-            return new HookResult(-1, "", "启动失败：" + e, false);
+            log.warn("钩子进程启动失败（{} / 解释器 {}）：{}", def.command(), HookShell.label(), e.toString());
+            return new HookResult(-1, "", "启动失败（" + HookShell.label() + "）：" + e, false);
         }
         StringBuilder out = new StringBuilder();
         StringBuilder err = new StringBuilder();

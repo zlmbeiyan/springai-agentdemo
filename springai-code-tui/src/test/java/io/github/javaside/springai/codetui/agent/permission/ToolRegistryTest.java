@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Path;
 
@@ -48,6 +49,7 @@ class ToolRegistryTest {
 
     @Test
     @DisplayName("目标提取：按登记的字段名从入参 JSON 取值")
+    @Tag("windows-baseline")
     void extractTarget() {
         assertEquals("/tmp/a.txt",
                 ToolTargets.extract("Read", "{\"filePath\":\"/tmp/a.txt\",\"limit\":10}"));
@@ -81,6 +83,7 @@ class ToolRegistryTest {
 
     @Test
     @DisplayName("路径目标：相对路径按 root 解析掉 ..，绝对路径只 normalize")
+    @Tag("windows-baseline")
     void relativePathIsResolvedAgainstRoot() {
         Path root = Path.of("/work/proj");
         assertEquals("/etc/passwd",
@@ -116,6 +119,7 @@ class ToolRegistryTest {
 
     @Test
     @DisplayName("~ 刻意不展开：与 FileSystemTools 保持一致，避免变成逃逸路径")
+    @Tag("windows-baseline")
     void tildeIsLeftUnexpanded() {
         Path root = Path.of("/work/proj");
         assertEquals("/work/proj/~/.ssh/id_rsa",

@@ -2,6 +2,7 @@ package io.github.javaside.springai.codetui.agent.permission;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.file.Path;
 
@@ -53,6 +54,7 @@ class PermissionRuleTest {
 
     @Test
     @DisplayName("路径 glob：* 单层、** 递归；相对模式对绝对目标按 root 相对化再试")
+    @Tag("windows-baseline")
     void globPattern() {
         PermissionRule etc = allow("Write(/etc/**)");
         assertTrue(etc.matches("Write", "/etc/hosts", true, ROOT));
@@ -199,6 +201,7 @@ class PermissionRuleTest {
     }
 
     @Test
+    @Tag("windows-baseline")
     void escapeGlobCoversEveryMetacharacter() {       // M4
         for (String name : new String[]{
                 "notes*.md", "a?.md", "x{1,2}.md", "b[i].md", "c\\d.md"}) {

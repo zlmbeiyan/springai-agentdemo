@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.desktop;
 import io.github.javaside.springai.codetui.CodeTuiApplication;
 import io.github.javaside.springai.codetui.agent.goal.GoalManager;
 import io.github.javaside.springai.codetui.agent.goal.GoalStateSnapshot;
+import io.github.javaside.springai.codetui.agent.session.ContextStats;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
@@ -68,6 +69,11 @@ public final class DesktopController {
     private boolean lastBusy;
     /** 状态行节流计数：无脏位时每 10 帧刷一次（配额倒计时/后台任务数需要周期性更新）。 */
     private int statusFrame;
+    private long turnStartedNanos;
+    private java.time.Instant turnStartedAt;
+    private io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator.Snapshot usageAtTurnStart;
+    private int completedTurns;
+    private long totalTurnNanos;
 
     public DesktopController(ConversationState state, DesktopUiListener listener,
                              ConversationView conversation, ComposerPane composer,
@@ -83,6 +89,7 @@ public final class DesktopController {
         state.setUiChangeListener(listener);
         composer.setOnSend(this::submit);
         composer.setOnStop(this::stop);
+        composer.setOnCommand(this::submit);
 
         this.timer = new AnimationTimer() {
             @Override
@@ -237,6 +244,11 @@ public final class DesktopController {
         }
 
         state.drainPending();          // 丢弃旧会话残留输出，避免串到新会话
+        completedTurns = 0;
+        totalTurnNanos = 0L;
+        turnStartedNanos = 0L;
+        turnStartedAt = null;
+        usageAtTurnStart = null;
         conversation.clear();
         onSessionChanged.accept(sessionId);
 
@@ -263,6 +275,119 @@ public final class DesktopController {
 
     /** 发送一条消息（忙时排队）。 */
     public void submit(String text) {
+        if (text != null && text.strip().equals("/context")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) {
+                state.pushInfo("模型尚未装配完成，暂时无法查看上下文用量。");
+            } else {
+                ContextStats stats = current.agent().contextStats();
+                state.pushInfo("上下文用量：估算 " + stats.estimatedTokens() + " tokens；事件 "
+                        + stats.events() + "（用户 " + stats.userEvents() + "，助手 " + stats.assistantEvents()
+                        + "，工具 " + stats.toolEvents() + "，其他 " + stats.otherEvents() + "）；"
+                        + "上下文窗口 " + stats.contextWindow() + "，自动压缩阈值 " + stats.tokenThreshold() + "。");
+            }
+            return;
+        }
+        if (text != null && text.strip().equals("/skills")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            var skills = current.agent().skills();
+            state.pushInfo(skills.isEmpty() ? "当前未发现可用技能。" : "可用技能：\n" + skills.stream()
+                    .map(skill -> "• " + skill.name() + " — " + skill.description() + "（" + skill.source() + "）")
+                    .collect(java.util.stream.Collectors.joining("\n")));
+            return;
+        }
+        if (text != null && text.strip().equals("/skills-reload")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            current.agent().reloadSkills();
+            state.pushInfo("技能目录已重新扫描，共 " + current.agent().skills().size() + " 项。");
+            return;
+        }
+        if (text != null && text.strip().equals("/tasks")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            var tasks = current.runtime().backgroundRegistry().all();
+            state.pushInfo(tasks.isEmpty() ? "当前没有后台任务。" : "后台任务：\n" + tasks.stream()
+                    .map(task -> "• " + task.taskId() + " " + task.agentName() + " — " + task.status()
+                            + "：" + task.description())
+                    .collect(java.util.stream.Collectors.joining("\n")));
+            return;
+        }
+        if (text != null && text.strip().startsWith("/task-kill ")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            boolean killed = current.runtime().backgroundRegistry().kill(text.strip().substring(11).strip());
+            state.pushInfo(killed ? "后台任务已终止。" : "任务不存在或已经结束。");
+            return;
+        }
+        if (text != null && text.strip().equals("/compact")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            if (!state.isIdle()) { state.pushInfo("当前回合尚未结束，暂不能手动压缩。"); return; }
+            current.agent().compact();
+            return;
+        }
+        if (text != null && text.strip().startsWith("/interject ")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
+            current.agent().interject(text.strip().substring(10).strip());
+            state.pushInfo("插话已加入队列。");
+            return;
+        }
+        if (text != null && text.strip().startsWith("/goal ")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || current.agent().goal() == null) { state.pushInfo("目标循环不可用。"); return; }
+            current.agent().goal().activate(text.strip().substring(6).strip());
+            return;
+        }
+        if (text != null && text.strip().equals("/goal-status")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || current.agent().goal() == null) { state.pushInfo("目标循环不可用。"); return; }
+            state.pushInfo("目标状态：" + current.agent().goal().snapshot());
+            return;
+        }
+        if (text != null && java.util.Set.of("/goal-pause", "/goal-resume", "/goal-stop").contains(text.strip())) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || current.agent().goal() == null) { state.pushInfo("目标循环不可用。"); return; }
+            switch (text.strip()) {
+                case "/goal-pause" -> current.agent().goal().pauseByCommand();
+                case "/goal-resume" -> current.agent().goal().resume();
+                default -> current.agent().goal().clear("desktop");
+            }
+            return;
+        }
+        if (text != null && text.strip().equals("/hooks")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || current.runtime().hookRegistry() == null) { state.pushInfo("当前没有可用的钩子。"); return; }
+            var hooks = current.runtime().hookRegistry();
+            String listing = java.util.Arrays.stream(io.github.javaside.springai.codetui.agent.hooks.HookEvent.values())
+                    .flatMap(event -> hooks.allFor(event).stream().map(hook -> "• " + event + " — " + hook.command()))
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            state.pushInfo((hooks.projectLayerUntrusted() ? "项目钩子尚未信任。\n" : "")
+                    + (listing.isBlank() ? "当前没有配置钩子。" : "已配置钩子：\n" + listing));
+            return;
+        }
+        if (text != null && text.strip().equals("/hooks-trust")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || current.runtime().hookRegistry() == null) { state.pushInfo("当前没有可用的钩子。"); return; }
+            current.runtime().hookRegistry().trustProjectLayer();
+            state.pushInfo("当前项目钩子已信任。");
+            return;
+        }
+        if (text != null && text.strip().equals("/fork")) {
+            CodeTuiApplication.Assembled current = assembled;
+            if (current == null || currentSessionId == null) { state.pushInfo("当前没有可分叉的会话。"); return; }
+            javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(
+                    javafx.scene.control.Alert.AlertType.CONFIRMATION, "从当前会话创建分支并切换到新会话？",
+                    javafx.scene.control.ButtonType.CANCEL, javafx.scene.control.ButtonType.OK);
+            confirm.setTitle("分叉会话");
+            confirm.setHeaderText("创建会话分支");
+            if (confirm.showAndWait().orElse(javafx.scene.control.ButtonType.CANCEL) == javafx.scene.control.ButtonType.OK) {
+                current.agent().forkSession(currentSessionId).ifPresent(this::switchSession);
+            }
+            return;
+        }
         if (assembled == null) {
             state.pushInfo("模型尚未装配完成，请稍候…");
             return;
@@ -306,6 +431,9 @@ public final class DesktopController {
         if (a == null) {
             throw new IllegalStateException("模型尚未装配完成");
         }
+        turnStartedNanos = System.nanoTime();
+        turnStartedAt = java.time.Instant.now();
+        usageAtTurnStart = a.usage().snapshot();
         Disposable turn = a.agent().submit(text);
         currentTurn = turn;
         return turn;
@@ -334,6 +462,30 @@ public final class DesktopController {
         boolean idle = state.isIdle();
         if (idle && !wasIdle) {
             conversation.finishStreaming();     // 回合结束：清掉「生成中」区
+            CodeTuiApplication.Assembled current = assembled;
+            if (current != null) {
+                long elapsed = turnStartedNanos == 0L ? 0L : System.nanoTime() - turnStartedNanos;
+                var now = current.usage().snapshot();
+                var before = usageAtTurnStart == null
+                        ? io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator.Snapshot.empty()
+                        : usageAtTurnStart;
+                long input = Math.max(0, now.promptTokens() - before.promptTokens());
+                long output = Math.max(0, now.completionTokens() - before.completionTokens());
+                long cache = Math.max(0, now.cacheReadTokens() - before.cacheReadTokens());
+                double seconds = elapsed / 1_000_000_000.0;
+                double rate = seconds == 0 ? 0 : output / seconds;
+                String at = turnStartedAt == null ? "--:--" : turnStartedAt.atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+                completedTurns++;
+                totalTurnNanos += elapsed;
+                state.pushInfo("本轮 · 输入 " + String.format(java.util.Locale.ROOT, "%,d", input)
+                        + " / 输出 " + String.format(java.util.Locale.ROOT, "%,d", output) + " tok · 缓存命中 "
+                        + String.format(java.util.Locale.ROOT, "%,d", cache) + " tok · "
+                        + String.format(java.util.Locale.ROOT, "%.1f", seconds) + " 秒 · "
+                        + String.format(java.util.Locale.ROOT, "%.1f", rate) + " tok/s · " + at);
+                statusBar.updateUsage(current.agent().contextStats(), completedTurns, totalTurnNanos, elapsed, rate, now);
+                turnStartedNanos = 0L;
+            }
             if (!lastReasoning.isEmpty()) {
                 conversation.finishReasoning();  // 思考块收成「已思考」，内容保留供回看
                 lastReasoning = "";

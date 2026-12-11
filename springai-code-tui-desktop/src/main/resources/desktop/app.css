@@ -162,13 +162,25 @@
 
 .statusbar {
     -fx-background-color: #ffffff;
-    -fx-padding: 0 22 0 22;
+    -fx-padding: 5 22 5 22;
+    -fx-spacing: 8;
+    -fx-border-color: #f0f1f4 transparent transparent transparent;
 }
 
 .status-text {
     -fx-text-fill: #98a2b3;
     -fx-font-size: 11px;
 }
+
+.usage-pill {
+    -fx-background-color: #f5f6f8;
+    -fx-background-radius: 7;
+    -fx-padding: 4 9 4 9;
+    -fx-text-fill: #727987;
+    -fx-font-size: 10px;
+    -fx-cursor: hand;
+}
+.usage-pill:hover { -fx-background-color: #eceef2; -fx-text-fill: #444b57; }
 
 /* ---------- 输入区 ---------- */
 

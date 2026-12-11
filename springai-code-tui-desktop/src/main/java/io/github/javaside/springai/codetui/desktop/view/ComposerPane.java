@@ -3,7 +3,9 @@ package io.github.javaside.springai.codetui.desktop.view;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -29,12 +31,14 @@ public final class ComposerPane extends VBox {
     private final TextArea input = new TextArea();
     private final Button sendButton = new Button("↑");
     private final Button stopButton = new Button("■");
+    private final Button commandButton = new Button("⌘");
     private final HBox actions = new HBox();
     private final HBox modelSlot = new HBox();
     /** 「还没配 key」提示条：独立于对话区，连上模型后立即收起。 */
     private final Label keyHint = new Label();
 
     private Consumer<String> onSend;
+    private Consumer<String> onCommand;
     private Runnable onStop;
     private boolean busy;
 
@@ -47,6 +51,11 @@ public final class ComposerPane extends VBox {
         input.setPrefRowCount(2);
         input.setWrapText(true);
         input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.K && event.isControlDown()) {
+                event.consume();
+                showCommands();
+                return;
+            }
             if (event.getCode() == KeyCode.ENTER && event.isControlDown()) {
                 event.consume();
                 fireSend();
@@ -70,6 +79,10 @@ public final class ComposerPane extends VBox {
         attach.setDisable(true);                       // 图片/附件在 Task 8 接入
         attach.setTooltip(new Tooltip("附件（待接入）"));
 
+        commandButton.getStyleClass().add("round-button");
+        commandButton.setTooltip(new Tooltip("核心能力（Ctrl+K）"));
+        commandButton.setOnAction(event -> showCommands());
+
         modelSlot.setAlignment(Pos.CENTER_RIGHT);
 
         actions.setAlignment(Pos.CENTER_RIGHT);
@@ -78,7 +91,7 @@ public final class ComposerPane extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox controls = new HBox(8, attach, spacer, modelSlot, actions);
+        HBox controls = new HBox(8, attach, commandButton, spacer, modelSlot, actions);
         controls.setAlignment(Pos.CENTER_LEFT);
 
         VBox box = new VBox(6, input, controls);
@@ -106,6 +119,38 @@ public final class ComposerPane extends VBox {
 
     public void setOnStop(Runnable onStop) {
         this.onStop = onStop;
+    }
+
+    public void setOnCommand(Consumer<String> onCommand) {
+        this.onCommand = onCommand;
+    }
+
+    private void showCommands() {
+        ContextMenu menu = new ContextMenu();
+        for (String[] command : new String[][] {
+                {"查看上下文用量", "/context"}, {"查看技能", "/skills"}, {"重载技能", "/skills-reload"},
+                {"查看后台任务", "/tasks"},
+                {"手动压缩", "/compact"}, {"分叉会话", "/fork"}, {"目标状态", "/goal-status"},
+                {"暂停目标", "/goal-pause"}, {"恢复目标", "/goal-resume"}, {"停止目标", "/goal-stop"},
+                {"查看钩子", "/hooks"}, {"信任项目钩子", "/hooks-trust"}, {"插话", "/interject"}
+        }) {
+            MenuItem item = new MenuItem(command[0]);
+            item.setOnAction(event -> {
+                if (onCommand == null) return;
+                if (command[1].equals("/interject")) {
+                    javafx.scene.control.TextInputDialog dialog = new javafx.scene.control.TextInputDialog();
+                    dialog.setTitle("回合中插话");
+                    dialog.setHeaderText("把补充要求加入当前回合");
+                    dialog.setContentText("内容：");
+                    dialog.showAndWait().filter(value -> !value.isBlank())
+                            .ifPresent(value -> onCommand.accept("/interject " + value));
+                } else {
+                    onCommand.accept(command[1]);
+                }
+            });
+            menu.getItems().add(item);
+        }
+        menu.show(commandButton, javafx.geometry.Side.TOP, 0, 0);
     }
 
     /** 显示「还没配 key」提示条（重复调用只换文案，不会叠出多条）。 */

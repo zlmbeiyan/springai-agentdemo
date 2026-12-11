@@ -93,7 +93,9 @@
   .tool-result.fail { color: #cf222e; }
 
   .error { color: #cf222e; margin: 10px 0; white-space: pre-wrap; }
-  .info { color: var(--fg-dim); margin: 10px 0; font-size: 12px; }
+  /* 只读视图（/context、/skills、/tasks）一次 pushInfo 多行：与 .error 同样保留换行，
+     否则 WebView 会把 \n 折叠成空格，列表全挤在一行。 */
+  .info { color: var(--fg-dim); margin: 10px 0; font-size: 12px; white-space: pre-wrap; }
   .todo { color: #9a6700; margin: 10px 0; }
   .subagent { color: #8250df; margin: 8px 0 8px 16px; }
 

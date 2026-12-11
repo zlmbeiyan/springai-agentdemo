@@ -201,6 +201,47 @@
     -fx-font-size: 12px;
 }
 
+/* 能力面板：输入卡片上方的浮层；命令元数据与禁用态由 CommandCatalog 决定，
+   这里只负责可读性——半透明列表行表示当前忙闲/装配状态下不可执行。 */
+.command-palette {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 14;
+    -fx-border-color: #e4e7ec;
+    -fx-border-radius: 14;
+    -fx-padding: 10 12 10 12;
+    -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.10), 16, 0, 0, 3);
+}
+
+.command-palette-search {
+    -fx-background-radius: 8;
+    -fx-border-color: #d0d5dd;
+    -fx-border-radius: 8;
+    -fx-font-size: 13px;
+    -fx-padding: 6 10 6 10;
+}
+
+.command-palette-list {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-pref-height: 230;
+}
+
+.command-palette-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #344054;
+    -fx-font-size: 12px;
+    -fx-padding: 6 8 6 8;
+}
+
+.command-palette-list .list-cell:filled:selected {
+    -fx-background-color: #eef2ff;
+    -fx-text-fill: #1f3fa8;
+}
+
+.command-palette-list .list-cell:empty {
+    -fx-opacity: 0;
+}
+
 /* 浮起的卡片：白底 + 极淡描边 + 柔和投影，与参考图里的输入框一致 */
 .composer-box {
     -fx-background-color: #ffffff;

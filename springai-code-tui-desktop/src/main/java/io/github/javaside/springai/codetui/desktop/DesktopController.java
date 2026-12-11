@@ -160,6 +160,7 @@ public final class DesktopController {
         SessionSwitchGuard.cancelRunningTurn(state);
         CodeTuiApplication.Assembled old = assembled;
         this.assembled = null;
+        composer.setAssembled(false);                  // 重连期间禁用能力面板，避免命令打到旧装配
         if (old != null) {
             old.mcpRegistry().close();
             old.goalRunner().close();
@@ -171,6 +172,7 @@ public final class DesktopController {
 
     void attach(CodeTuiApplication.Assembled result) {
         this.assembled = result;
+        composer.setAssembled(true);                   // 能力面板据此启用只读/写命令
         composer.hideKeyHint();                        // 已连上模型，「去配 key」的引导就没有意义了
         if (replayOnAttach) {
             replayIfResumed(result);
@@ -277,54 +279,54 @@ public final class DesktopController {
     public void submit(String text) {
         if (text != null && text.strip().equals("/context")) {
             CodeTuiApplication.Assembled current = assembled;
-            if (current == null) {
-                state.pushInfo("模型尚未装配完成，暂时无法查看上下文用量。");
-            } else {
-                ContextStats stats = current.agent().contextStats();
-                state.pushInfo("上下文用量：估算 " + stats.estimatedTokens() + " tokens；事件 "
-                        + stats.events() + "（用户 " + stats.userEvents() + "，助手 " + stats.assistantEvents()
-                        + "，工具 " + stats.toolEvents() + "，其他 " + stats.otherEvents() + "）；"
-                        + "上下文窗口 " + stats.contextWindow() + "，自动压缩阈值 " + stats.tokenThreshold() + "。");
-            }
+            state.pushInfo(io.github.javaside.springai.codetui.desktop.view.ReadOnlyViews.context(
+                    current == null ? null : current.agent().contextStats()));
             return;
         }
         if (text != null && text.strip().equals("/skills")) {
             CodeTuiApplication.Assembled current = assembled;
             if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
-            var skills = current.agent().skills();
-            state.pushInfo(skills.isEmpty() ? "当前未发现可用技能。" : "可用技能：\n" + skills.stream()
-                    .map(skill -> "• " + skill.name() + " — " + skill.description() + "（" + skill.source() + "）")
-                    .collect(java.util.stream.Collectors.joining("\n")));
+            state.pushInfo(io.github.javaside.springai.codetui.desktop.view.ReadOnlyViews.skills(
+                    current.agent().skills()));
             return;
         }
         if (text != null && text.strip().equals("/skills-reload")) {
             CodeTuiApplication.Assembled current = assembled;
             if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
             current.agent().reloadSkills();
-            state.pushInfo("技能目录已重新扫描，共 " + current.agent().skills().size() + " 项。");
+            state.pushInfo(io.github.javaside.springai.codetui.desktop.view.BackgroundActions.skillsReloaded(
+                    current.agent().skills().size()));
             return;
         }
         if (text != null && text.strip().equals("/tasks")) {
-            CodeTuiApplication.Assembled current = assembled;
-            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
-            var tasks = current.runtime().backgroundRegistry().all();
-            state.pushInfo(tasks.isEmpty() ? "当前没有后台任务。" : "后台任务：\n" + tasks.stream()
-                    .map(task -> "• " + task.taskId() + " " + task.agentName() + " — " + task.status()
-                            + "：" + task.description())
-                    .collect(java.util.stream.Collectors.joining("\n")));
+            // 用 ConversationState 的镜像而不是 registry.all()：镜像带耗时与结果摘要（BackgroundView），
+            // registry 的 BackgroundTask 刻意不记时间，见其类注释。
+            state.pushInfo(io.github.javaside.springai.codetui.desktop.view.ReadOnlyViews.tasks(
+                    state.backgroundTasks(), System.currentTimeMillis()));
             return;
         }
         if (text != null && text.strip().startsWith("/task-kill ")) {
             CodeTuiApplication.Assembled current = assembled;
-            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
-            boolean killed = current.runtime().backgroundRegistry().kill(text.strip().substring(11).strip());
-            state.pushInfo(killed ? "后台任务已终止。" : "任务不存在或已经结束。");
+            String taskId = text.strip().substring(11).strip();
+            String blocker = io.github.javaside.springai.codetui.desktop.view.BackgroundActions.killBlocker(
+                    current != null, taskId);
+            if (blocker != null) { state.pushInfo(blocker); return; }
+            // 真相源是 registry.kill；成功后再补 UI 镜像，否则 ⏱ 面板会一直转且结果永远不到达。
+            boolean killed = current.runtime().backgroundRegistry().kill(taskId);
+            if (killed) {
+                state.markBackgroundKilled(taskId);
+                state.pushInfo(io.github.javaside.springai.codetui.desktop.view.BackgroundActions.killAccepted(taskId));
+            } else {
+                state.pushInfo(io.github.javaside.springai.codetui.desktop.view.BackgroundActions.killRejected(taskId));
+            }
             return;
         }
         if (text != null && text.strip().equals("/compact")) {
             CodeTuiApplication.Assembled current = assembled;
-            if (current == null) { state.pushInfo("模型尚未装配完成。"); return; }
-            if (!state.isIdle()) { state.pushInfo("当前回合尚未结束，暂不能手动压缩。"); return; }
+            String blocker = io.github.javaside.springai.codetui.desktop.view.SessionActions.compactBlocker(
+                    current != null, state.isIdle());
+            if (blocker != null) { state.pushInfo(blocker); return; }
+            // 压缩结果/失败由 ConversationState.onCompactionFinished/Failed 推 pending 行，无需在此重复提示。
             current.agent().compact();
             return;
         }
@@ -361,11 +363,14 @@ public final class DesktopController {
             CodeTuiApplication.Assembled current = assembled;
             if (current == null || current.runtime().hookRegistry() == null) { state.pushInfo("当前没有可用的钩子。"); return; }
             var hooks = current.runtime().hookRegistry();
-            String listing = java.util.Arrays.stream(io.github.javaside.springai.codetui.agent.hooks.HookEvent.values())
-                    .flatMap(event -> hooks.allFor(event).stream().map(hook -> "• " + event + " — " + hook.command()))
-                    .collect(java.util.stream.Collectors.joining("\n"));
-            state.pushInfo((hooks.projectLayerUntrusted() ? "项目钩子尚未信任。\n" : "")
-                    + (listing.isBlank() ? "当前没有配置钩子。" : "已配置钩子：\n" + listing));
+            java.util.List<io.github.javaside.springai.codetui.agent.hooks.HookDefinition> all =
+                    new java.util.ArrayList<>();
+            for (io.github.javaside.springai.codetui.agent.hooks.HookEvent event
+                    : io.github.javaside.springai.codetui.agent.hooks.HookEvent.values()) {
+                all.addAll(hooks.allFor(event));
+            }
+            state.pushInfo(io.github.javaside.springai.codetui.desktop.view.HooksView.list(
+                    all, !hooks.projectLayerUntrusted()));
             return;
         }
         if (text != null && text.strip().equals("/hooks-trust")) {
@@ -377,14 +382,21 @@ public final class DesktopController {
         }
         if (text != null && text.strip().equals("/fork")) {
             CodeTuiApplication.Assembled current = assembled;
-            if (current == null || currentSessionId == null) { state.pushInfo("当前没有可分叉的会话。"); return; }
+            String blocker = io.github.javaside.springai.codetui.desktop.view.SessionActions.forkBlocker(
+                    current != null, currentSessionId != null);
+            if (blocker != null) { state.pushInfo(blocker); return; }
             javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(
                     javafx.scene.control.Alert.AlertType.CONFIRMATION, "从当前会话创建分支并切换到新会话？",
                     javafx.scene.control.ButtonType.CANCEL, javafx.scene.control.ButtonType.OK);
             confirm.setTitle("分叉会话");
             confirm.setHeaderText("创建会话分支");
             if (confirm.showAndWait().orElse(javafx.scene.control.ButtonType.CANCEL) == javafx.scene.control.ButtonType.OK) {
-                current.agent().forkSession(currentSessionId).ifPresent(this::switchSession);
+                final String source = currentSessionId;
+                current.agent().forkSession(source).ifPresentOrElse(
+                        this::switchSession,
+                        () -> state.pushInfo(io.github.javaside.springai.codetui.desktop.view.SessionActions.forkFailed()));
+            } else {
+                state.pushInfo(io.github.javaside.springai.codetui.desktop.view.SessionActions.forkCancelled());
             }
             return;
         }

@@ -3,10 +3,9 @@ package io.github.javaside.springai.codetui.desktop.view;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -25,6 +24,10 @@ import java.util.function.Consumer;
  *
  * <p><b>发送与停止是同一位置的两种状态</b>（圆形按钮）：闲时发送、忙时停止。
  * 忙时发送按钮不置灰——消息会进排队队列，置灰等于逼用户等回合结束。
+ *
+ * <p><b>能力面板</b>：命令定义在 {@link CommandCatalog} 单点维护；输入区只提供三种入口
+ * （空输入时打 `/`、{@code Ctrl+K}、⌘ 按钮），选择结果以命令字符串回传 controller——
+ * controller 的字符串匹配分支不会把命令当普通消息发给模型。
  */
 public final class ComposerPane extends VBox {
 
@@ -34,6 +37,7 @@ public final class ComposerPane extends VBox {
     private final Button commandButton = new Button("⌘");
     private final HBox actions = new HBox();
     private final HBox modelSlot = new HBox();
+    private final CommandPalette palette = new CommandPalette(CommandCatalog.defaults());
     /** 「还没配 key」提示条：独立于对话区，连上模型后立即收起。 */
     private final Label keyHint = new Label();
 
@@ -53,7 +57,13 @@ public final class ComposerPane extends VBox {
         input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.K && event.isControlDown()) {
                 event.consume();
-                showCommands();
+                openPalette();
+                return;
+            }
+            // 空输入时打 `/` 打开面板：已输入内容时不拦截，避免表达式/路径里的斜杠被吃掉。
+            if (event.getCode() == KeyCode.SLASH && (input.getText() == null || input.getText().isEmpty())) {
+                event.consume();
+                openPalette();
                 return;
             }
             if (event.getCode() == KeyCode.ENTER && event.isControlDown()) {
@@ -80,8 +90,8 @@ public final class ComposerPane extends VBox {
         attach.setTooltip(new Tooltip("附件（待接入）"));
 
         commandButton.getStyleClass().add("round-button");
-        commandButton.setTooltip(new Tooltip("核心能力（Ctrl+K）"));
-        commandButton.setOnAction(event -> showCommands());
+        commandButton.setTooltip(new Tooltip("核心能力（/ 或 Ctrl+K）"));
+        commandButton.setOnAction(event -> openPalette());
 
         modelSlot.setAlignment(Pos.CENTER_RIGHT);
 
@@ -111,6 +121,10 @@ public final class ComposerPane extends VBox {
         hideKeyHint();
 
         getChildren().addAll(keyHint, box, hint);
+
+        palette.setOnClose(input::requestFocus);        // Esc 关闭后焦点还给输入框
+        palette.setOnExecute(this::executeCommand);
+        getChildren().add(1, palette);                  // 输入卡片上方，打开时把 hint 往下推
     }
 
     public void setOnSend(Consumer<String> onSend) {
@@ -125,32 +139,49 @@ public final class ComposerPane extends VBox {
         this.onCommand = onCommand;
     }
 
-    private void showCommands() {
-        ContextMenu menu = new ContextMenu();
-        for (String[] command : new String[][] {
-                {"查看上下文用量", "/context"}, {"查看技能", "/skills"}, {"重载技能", "/skills-reload"},
-                {"查看后台任务", "/tasks"},
-                {"手动压缩", "/compact"}, {"分叉会话", "/fork"}, {"目标状态", "/goal-status"},
-                {"暂停目标", "/goal-pause"}, {"恢复目标", "/goal-resume"}, {"停止目标", "/goal-stop"},
-                {"查看钩子", "/hooks"}, {"信任项目钩子", "/hooks-trust"}, {"插话", "/interject"}
-        }) {
-            MenuItem item = new MenuItem(command[0]);
-            item.setOnAction(event -> {
-                if (onCommand == null) return;
-                if (command[1].equals("/interject")) {
-                    javafx.scene.control.TextInputDialog dialog = new javafx.scene.control.TextInputDialog();
-                    dialog.setTitle("回合中插话");
-                    dialog.setHeaderText("把补充要求加入当前回合");
-                    dialog.setContentText("内容：");
-                    dialog.showAndWait().filter(value -> !value.isBlank())
-                            .ifPresent(value -> onCommand.accept("/interject " + value));
-                } else {
-                    onCommand.accept(command[1]);
-                }
-            });
-            menu.getItems().add(item);
+    private void openPalette() {
+        palette.open();
+        palette.focusSearch();
+    }
+
+    /** 面板选中项 → 命令字符串回传 controller；带参数的命令仍走既有输入对话框。 */
+    private void executeCommand(CommandCatalog.Spec spec) {
+        if (onCommand == null) {
+            return;
         }
-        menu.show(commandButton, javafx.geometry.Side.TOP, 0, 0);
+        if (spec.id().equals("interject")) {
+            TextInputDialog dialog = new TextInputDialog();
+            dialog.setTitle("回合中插话");
+            dialog.setHeaderText("把补充要求加入当前回合");
+            dialog.setContentText("内容：");
+            dialog.showAndWait().filter(value -> !value.isBlank())
+                    .ifPresent(value -> onCommand.accept("/interject " + value.strip()));
+            return;
+        }
+        if (spec.id().equals("task-kill")) {
+            TextInputDialog dialog = new TextInputDialog();
+            dialog.setTitle("终止后台任务");
+            dialog.setHeaderText("输入要终止的任务 id");
+            dialog.setContentText("任务 id：");
+            dialog.showAndWait().filter(value -> !value.isBlank())
+                    .ifPresent(value -> onCommand.accept("/task-kill " + value.strip()));
+            return;
+        }
+        if (spec.id().equals("goal")) {
+            TextInputDialog dialog = new TextInputDialog();
+            dialog.setTitle("设定目标循环");
+            dialog.setHeaderText("输入目标达成条件");
+            dialog.setContentText("条件：");
+            dialog.showAndWait().filter(value -> !value.isBlank())
+                    .ifPresent(value -> onCommand.accept("/goal " + value.strip()));
+            return;
+        }
+        onCommand.accept("/" + spec.id());
+    }
+
+    /** 模型装配状态变化时同步给面板，决定只读/写命令是否可用。 */
+    public void setAssembled(boolean assembled) {
+        palette.setAssembled(assembled);
     }
 
     /** 显示「还没配 key」提示条（重复调用只换文案，不会叠出多条）。 */
@@ -191,6 +222,7 @@ public final class ComposerPane extends VBox {
         }
         this.busy = busy;
         actions.getChildren().setAll(busy ? stopButton : sendButton);
+        palette.setBusy(busy);
     }
 
     public void clear() {

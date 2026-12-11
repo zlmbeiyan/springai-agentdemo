@@ -85,7 +85,7 @@ if (-not $Version) {
     }
 }
 if (-not $Version) {
-    Fail "无法从 pom.xml 读取版本号，请用 -Version 指定（如 -Version 1.33.0）"
+    Fail "无法从 pom.xml 读取版本号，请用 -Version 指定（如 -Version 2.0.0）"
 }
 
 # ── 前置条件：不做路径探测，缺就让人去配环境变量 ────────────────────────

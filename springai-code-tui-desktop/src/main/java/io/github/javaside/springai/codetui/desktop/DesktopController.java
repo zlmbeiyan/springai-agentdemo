@@ -60,8 +60,8 @@ public final class DesktopController {
      * 会让装配因「没有 key」返回 null——表现就是「点历史会话，历史不加载」。
      */
     private volatile Map<String, String> env = System.getenv();
-    /** 上一次推给对话区的思考过程（累计全文），用来算增量、避免每帧重推同一段文本。 */
-    private String lastReasoning = "";
+    /** 思考增量基线：核心的 {@code reasoning} 是回合级累积串，这里只负责算出「这一帧该追加什么」。 */
+    private final ReasoningBaseline reasoningBaseline = new ReasoningBaseline();
     /** 当前是否有一个展开中的思考块（已推送过、还没折叠）。 */
     private boolean reasoningOpen;
     /**
@@ -264,7 +264,7 @@ public final class DesktopController {
         turnStartedNanos = 0L;
         turnStartedAt = null;
         usageAtTurnStart = null;
-        lastReasoning = "";            // 换会话：思考块随对话区一起清掉，增量基线也要归零
+        reasoningBaseline.resetTo("");   // 换会话：思考块随对话区一起清掉，增量基线也要归零
         reasoningOpen = false;
         conversation.clear();
         modal.reset();                 // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
@@ -467,6 +467,9 @@ public final class DesktopController {
         usageAtTurnStart = a.usage().snapshot();
         Disposable turn = a.agent().submit(text);
         currentTurn = turn;
+        // 新回合的思考基线按核心的实际值对齐（onTurnStarted 已清空 reasoning → 基线归零）；
+        // 读实际值而不是直接置空，是为了万一核心还没清就取到旧串时也不会把它当成新思考重放。
+        reasoningBaseline.resetTo(state.reasoning());
         return turn;
     }
 
@@ -488,18 +491,15 @@ public final class DesktopController {
             // 思考过程单独一块：只有本回合真的收到 reasoning 才出现，不支持思考的模型不会多出空格。
             // 推增量而不是整段：同一回合里模型可能想一段、调个工具、再想一段，
             // 整段覆盖会让第二块把第一块的内容重复一遍（state.reasoning 只累积不重置）。
-            String reasoning = state.reasoning();
-            if (!reasoning.isEmpty() && !reasoning.equals(lastReasoning)) {
-                String delta = reasoning.startsWith(lastReasoning)
-                        ? reasoning.substring(lastReasoning.length())
-                        : reasoning;
+            String delta = reasoningBaseline.next(state.reasoning());
+            if (!delta.isEmpty()) {
                 conversation.appendReasoning(delta);
-                lastReasoning = reasoning;
                 reasoningOpen = true;
             }
-            // 思考结束的边界只能推断：正文开始写、或开始调工具，都意味着这一段思考已经结束
+            // 思考结束的边界只能推断：正文开始写、开始调工具、或回合已经结束，都意味着这段思考结束了。
+            // 少了 idle 这一条，任何在回合结束后才到的思考都会留下一个永远「思考中…」的块。
             if (reasoningOpen
-                    && (!state.streaming().isEmpty() || !state.activeTool().isEmpty())) {
+                    && (state.isIdle() || !state.streaming().isEmpty() || !state.activeTool().isEmpty())) {
                 conversation.finishReasoning();      // 自动折叠，内容保留供回看
                 reasoningOpen = false;
             }
@@ -545,7 +545,9 @@ public final class DesktopController {
                 conversation.finishReasoning();  // 兜底：思考块收成「已思考」，内容保留供回看
                 reasoningOpen = false;
             }
-            lastReasoning = "";                  // 新回合的 reasoning 从空串重新累积
+            // 注意：这里**不能**把思考基线清空。核心的 reasoning 累积串要等下一回合 onTurnStarted
+            // 才清零，此时清空基线，下一帧就会把上一轮整段思考当成新思考再插一块——对话底部于是
+            // 多出一个永远「思考中…」的块（用户实测截图）。基线归零放在 submitNow 里。
         }
         wasIdle = idle;
 
@@ -567,6 +569,35 @@ public final class DesktopController {
                 log.warn("排队消息提交失败（{}）", e.toString());
                 state.pushInfo("排队消息提交失败：" + e.getMessage());
             }
+        }
+    }
+
+    /**
+     * 思考增量基线：核心的 {@code reasoning()} 是「本回合累积串」，这里负责算出这一帧该追加什么。
+     *
+     * <p><b>回合结束不清空基线</b>（这是踩过的坑）：核心要等下一回合 {@code onTurnStarted} 才把
+     * {@code reasoning} 清零，若在回合结束时清空基线，下一帧就会把上一轮整段思考当成「新思考」
+     * 再插一块——对话底部于是多出一个永远「思考中…」的块，且位置在统计行之后，看起来完全错乱。
+     *
+     * <p>抽成独立状态机而不是两个字段，是为了让这条判断能脱离整套装配单测。
+     */
+    static final class ReasoningBaseline {
+
+        private String last = "";
+
+        /** 本帧要追加的增量；空串表示没有新思考（同一段重复推送、或回合已结束后的重放）。 */
+        String next(String reasoning) {
+            if (reasoning == null || reasoning.isEmpty() || reasoning.equals(last)) {
+                return "";
+            }
+            String delta = reasoning.startsWith(last) ? reasoning.substring(last.length()) : reasoning;
+            last = reasoning;
+            return delta;
+        }
+
+        /** 新回合/换会话：把基线对齐到核心的实际值（核心已清空时即空串）。 */
+        void resetTo(String reasoning) {
+            last = reasoning == null ? "" : reasoning;
         }
     }
 }

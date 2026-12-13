@@ -101,6 +101,11 @@
 - 正文开始 / 工具开始 / 回合结束三处任一发生即折叠（标题「已思考」，`open=false`）。
 - 同一回合多段思考：`ConversationState` 只累积不重置，故桌面端按**增量**推送
   （`text` 以 `lastReasoning` 为前缀时取后缀），每段另起一块，不重复整段。
+  > **后续变更（2026-12-13，实测修复）**：增量基线**回合结束不许清空**。核心的 `reasoning`
+  > 要等下一回合 `onTurnStarted` 才清零，若回合结束时把基线置空，下一帧会把上一轮整段思考
+  > 当成新思考再插一块——对话底部（统计行之后）多出一个永远「思考中…」的块。基线归零只在
+  > `submitNow`（新回合开始）做，并按核心实际值对齐；折叠条件补上「回合已结束」一条。
+  > 判断收在 `DesktopController.ReasoningBaseline`，由 `DesktopControllerReasoningTest` 钉住。
 - 历史：新增 `OutputLine.Kind.THINKING`（核心枚举），桌面端 `ReasoningLog` 在
   `<root>/.codetui/desktop/reasoning/<sessionId>/<turn>.txt` 每回合落一个文件；
   重放时按用户轮次序号注入到该轮开头。

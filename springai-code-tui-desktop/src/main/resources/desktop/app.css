@@ -388,3 +388,23 @@
     -fx-text-fill: #98a2b3;
     -fx-font-size: 11px;
 }
+
+/* ---------- 执行追踪面板 ---------- */
+
+.trace-panel {
+    -fx-background-color: #fbfbfc;
+    -fx-border-color: transparent transparent transparent #f0f1f3;
+}
+
+.trace-card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 8;
+    -fx-padding: 7 9 7 9;
+    -fx-border-color: #f0f1f3;
+    -fx-border-radius: 8;
+}
+
+.trace-detail {
+    -fx-text-fill: #667085;
+    -fx-font-size: 11px;
+}

@@ -9,6 +9,8 @@ import io.github.javaside.springai.codetui.desktop.view.ConversationView;
 import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
 import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
+import io.github.javaside.springai.codetui.desktop.view.TracePanel;
+import io.github.javaside.springai.codetui.desktop.trace.TraceStore;
 import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
@@ -74,6 +76,8 @@ public final class DesktopController {
     /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
     private volatile boolean replayOnAttach = true;
     private Consumer<String> onSessionChanged = id -> { };
+    /** 右侧追踪面板；未接入时为 null（冒烟与早期启动路径都可能还没建）。 */
+    private TracePanel tracePanel;
     private boolean wasIdle = true;
     private boolean lastBusy;
     /** 状态行节流计数：无脏位时每 10 帧刷一次（配额倒计时/后台任务数需要周期性更新）。 */
@@ -269,6 +273,10 @@ public final class DesktopController {
         conversation.clear();
         modal.reset();                 // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
         onSessionChanged.accept(sessionId);
+        if (tracePanel != null) {
+            // 追踪是旁挂文件：换会话立刻从磁盘重载，不依赖新装配完成（读不到就是空面板）
+            tracePanel.setTurns(TraceStore.load(sessionId));
+        }
 
         Path workspace = root;
         if (workspace != null) {
@@ -282,6 +290,11 @@ public final class DesktopController {
         this.onSessionChanged = listener == null ? id -> { } : listener;
     }
 
+    /** 接入右侧追踪面板：回合结束时推送快照，换会话时重载历史。 */
+    public void setTracePanel(TracePanel panel) {
+        this.tracePanel = panel;
+    }
+
     public String currentSessionId() {
         return currentSessionId;
     }
@@ -289,6 +302,12 @@ public final class DesktopController {
     /** 装配是否完成（冒烟用）。 */
     public boolean isAssembled() {
         return assembled != null;
+    }
+
+    /** 当前回合已采集的追踪事件数（冒烟用：非 0 才说明采集链路真的接上了）。 */
+    public int traceEventCount() {
+        CodeTuiApplication.Assembled current = assembled;
+        return current == null ? 0 : current.trace().snapshot().events().size();
     }
 
     /** 发送一条消息（忙时排队）。 */
@@ -512,12 +531,19 @@ public final class DesktopController {
         boolean idle = state.isIdle();
         if (idle && !wasIdle) {
             conversation.finishStreaming();     // 回合结束：清掉「生成中」区
+            CodeTuiApplication.Assembled current = assembled;
             // 回合真正跑过（不是压缩/重连这类忙闲抖动）才记一回合，否则旁挂存档的序号
             // 会与用户轮次错位，重放时 inject 会因为对不上而整批放弃。
             if (turnStartedNanos != 0L) {
                 ReasoningLog.save(root, currentSessionId, state.reasoning());
+                if (current != null) {
+                    var trace = current.trace().snapshot();
+                    TraceStore.save(currentSessionId, trace);
+                    if (tracePanel != null) {
+                        tracePanel.offer(trace);
+                    }
+                }
             }
-            CodeTuiApplication.Assembled current = assembled;
             if (current != null) {
                 long elapsed = turnStartedNanos == 0L ? 0L : System.nanoTime() - turnStartedNanos;
                 var now = current.usage().snapshot();

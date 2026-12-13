@@ -30,6 +30,9 @@ import io.github.javaside.springai.codetui.agent.seam.AgentListener;
 import io.github.javaside.springai.codetui.agent.session.FileSessionRepository;
 import io.github.javaside.springai.codetui.agent.session.TokenUsageAccumulator;
 import io.github.javaside.springai.codetui.agent.state.ConversationState;
+import io.github.javaside.springai.codetui.agent.trace.TraceRecorder;
+import io.github.javaside.springai.codetui.agent.trace.TracingAgentListener;
+import io.github.javaside.springai.codetui.agent.trace.TracingProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
@@ -80,7 +83,8 @@ public class CodeTuiApplication {
             AgentTools.AgentRuntime runtime,
             CodingAgent agent,
             boolean wantContinue,
-            boolean latestPresent) {
+            boolean latestPresent,
+            TraceRecorder trace) {
     }
 
     /**
@@ -134,9 +138,12 @@ public class CodeTuiApplication {
         // 必须早于任何读取（会话仓库、记忆工具、模型偏好），否则第一次启动会看起来「历史全丢了」。
         io.github.javaside.springai.codetui.agent.storage.CodeTuiHome.ensureProjectState(root);
         TokenUsageAccumulator usageAccumulator = new TokenUsageAccumulator();   // 会话级 token 采集（主/子/摘要共享）
+        // 执行追踪：与 usage 同层，主/子/摘要三条路径共用一份（都经 provider 装饰链）。
+        // 旁挂功能——记录器只在内存追加，不碰 IO，任何一环失败都不该影响对话。
+        TraceRecorder traceRecorder = new TraceRecorder();
         ProviderRegistry registry;
         try {
-            registry = createProviderRegistry(root, env, usageAccumulator);
+            registry = createProviderRegistry(root, env, usageAccumulator, traceRecorder);
         } catch (IllegalStateException e) {
             // key 缺失：双模式统一「打印中文文案 + return null」，绝不 System.exit（退出决定权归调用方，
             // 见方法 javadoc）。通道按 tuiMode 分流——TUI 保持原 stdout 文案；headless 的 stdout 只有
@@ -212,7 +219,11 @@ public class CodeTuiApplication {
         // init 立即返回，连接在后台跑：实测一个远程 HTTP server 就要 5~8 秒，等它等的是一块空屏。
         // 「已发现 N 个工具」那行改由 registry 在全部连完时经 AgentListener.onMcpReady 回调补上
         // ——在这里同步算只会数到 0。
-        McpRegistry mcpRegistry = McpRegistry.init(root, listener, permissionEngine);
+        // 追踪装饰器包在 UI 接缝外：所有回调原样转发给 listener，同时记一条事件。
+        // 三处使用点（MCP 就绪通知 / 工具事件 / CodingAgent 主链）必须传同一份包装后的实例，
+        // 否则工具事件会绕过追踪，时间线上只剩模型请求。
+        AgentListener tracedListener = new TracingAgentListener(listener, traceRecorder);
+        McpRegistry mcpRegistry = McpRegistry.init(root, tracedListener, permissionEngine);
 
         // goal 循环（spec §6/§7）：配置读 env 一次，状态机 / 评估调度器 / 评估器在此建成<b>唯一实例</b>，随后共享：
         // goalManager 经 build 第 7 参 → runtime.goalManager()（View goal 槽与 wireGoal 的 bindGoal
@@ -240,9 +251,9 @@ public class CodeTuiApplication {
             // 唯一一次读 CODETUI_STREAM_RETRY：同一 cfg 同时喂给 build（L1 三元）与 CodingAgent 构造
             // （L2 白名单），结构上保证两层开关永不漂移（勿在此处或 build 内再 fromEnv 一次）。
             StreamRetryConfig cfg = StreamRetryConfig.fromEnv();
-            runtime = AgentTools.build(registry, root, listener, mcpRegistry, permissionEngine, cfg, goalManager,
+            runtime = AgentTools.build(registry, root, tracedListener, mcpRegistry, permissionEngine, cfg, goalManager,
                     hookRegistry);
-            agent = new CodingAgent(registry, runtime.clients(), listener, sessionId, activeTurnId,
+            agent = new CodingAgent(registry, runtime.clients(), tracedListener, sessionId, activeTurnId,
                     runtime.sessionService(), runtime.manualStrategy(), runtime.tokenCountEstimator(),
                     runtime.skills(), runtime.skillTool(), runtime.sessionRepository(),
                     runtime.reloadableSkill(), runtime.subagentRunner(), runtime.fileExternalizer(),
@@ -272,7 +283,7 @@ public class CodeTuiApplication {
             throw t;
         }
         return new Assembled(registry, usageAccumulator, mcpRegistry, goalRunner, runtime, agent,
-                wantContinue, latestPresent);
+                wantContinue, latestPresent, traceRecorder);
     }
 
     /** 按环境变量构建全部 provider 并加载工作区思考配置。供 main 与测试共用。 */
@@ -283,20 +294,40 @@ public class CodeTuiApplication {
     /** 同 {@link #createProviderRegistry(Path, Map)}，额外注入会话级 token 累加器，并给每家 provider 包采集装饰器。 */
     static ProviderRegistry createProviderRegistry(Path root, Map<String, String> env,
                                                    TokenUsageAccumulator usageAccumulator) {
+        return createProviderRegistry(root, env, usageAccumulator, new TraceRecorder());
+    }
+
+    /** 同上，外加执行追踪记录器（装配期唯一实例，主/子/摘要三条路径共享）。 */
+    static ProviderRegistry createProviderRegistry(Path root, Map<String, String> env,
+                                                   TokenUsageAccumulator usageAccumulator,
+                                                   TraceRecorder traceRecorder) {
         Duration idleTimeout = LlmTimeouts.from(env::get).readTimeout();
         return new ProviderRegistry(java.util.List.of(
-                wrap(new DeepSeekProvider(env.get("DEEPSEEK_API_KEY"), env.get("DEEPSEEK_BASE_URL"), env.get("DEEPSEEK_MODELS")), usageAccumulator, idleTimeout),
-                wrap(new ZhipuProvider(env.get("ZHIPU_API_KEY"), env.get("ZHIPU_BASE_URL"), env.get("ZHIPU_MODELS")), usageAccumulator, idleTimeout),
-                wrap(new QwenProvider(env.get("DASHSCOPE_API_KEY"), env.get("DASHSCOPE_BASE_URL"), env.get("DASHSCOPE_MODELS")), usageAccumulator, idleTimeout),
-                wrap(new AnthropicProvider(env.get("ANTHROPIC_API_KEY"), env.get("ANTHROPIC_BASE_URL"), env.get("ANTHROPIC_MODELS")), usageAccumulator, idleTimeout),
-                wrap(new OpenAiProvider(env.get("OPENAI_API_KEY"), env.get("OPENAI_BASE_URL"), env.get("OPENAI_MODELS")), usageAccumulator, idleTimeout),
-                wrap(new OpencodeGoProvider(env.get("OPENCODE_GO_API_KEY"), env.get("OPENCODE_GO_BASE_URL"), env.get("OPENCODE_GO_MODELS")), usageAccumulator, idleTimeout)),
+                wrap(new DeepSeekProvider(env.get("DEEPSEEK_API_KEY"), env.get("DEEPSEEK_BASE_URL"), env.get("DEEPSEEK_MODELS")), usageAccumulator, idleTimeout, traceRecorder),
+                wrap(new ZhipuProvider(env.get("ZHIPU_API_KEY"), env.get("ZHIPU_BASE_URL"), env.get("ZHIPU_MODELS")), usageAccumulator, idleTimeout, traceRecorder),
+                wrap(new QwenProvider(env.get("DASHSCOPE_API_KEY"), env.get("DASHSCOPE_BASE_URL"), env.get("DASHSCOPE_MODELS")), usageAccumulator, idleTimeout, traceRecorder),
+                wrap(new AnthropicProvider(env.get("ANTHROPIC_API_KEY"), env.get("ANTHROPIC_BASE_URL"), env.get("ANTHROPIC_MODELS")), usageAccumulator, idleTimeout, traceRecorder),
+                wrap(new OpenAiProvider(env.get("OPENAI_API_KEY"), env.get("OPENAI_BASE_URL"), env.get("OPENAI_MODELS")), usageAccumulator, idleTimeout, traceRecorder),
+                wrap(new OpencodeGoProvider(env.get("OPENCODE_GO_API_KEY"), env.get("OPENCODE_GO_BASE_URL"), env.get("OPENCODE_GO_MODELS")), usageAccumulator, idleTimeout, traceRecorder)),
                 io.github.javaside.springai.codetui.agent.thinking.ThinkingConfigStore.load(root));
     }
 
-    /** 空闲超时包在 usage 采集内层，确保超时前看到的最后一笔 usage 仍在错误传播前提交。 */
+    /**
+     * 装饰链由外到内：usage 采集 → 空闲超时 → 执行追踪 → provider。
+     *
+     * <p>usage 在最外层：超时前看到的最后一笔 usage 仍在错误传播前提交。
+     * 追踪在超时内层：超时切断流时 {@code TracingChatModel} 会收到取消/错误信号并正常收口，
+     * 时间线上留下一条「已取消」而不是凭空消失。
+     */
     static LlmProvider wrap(LlmProvider provider, TokenUsageAccumulator accumulator, Duration idleTimeout) {
-        return new UsageRecordingProvider(new StreamIdleTimeoutProvider(provider, idleTimeout), accumulator);
+        return wrap(provider, accumulator, idleTimeout, new TraceRecorder());
+    }
+
+    static LlmProvider wrap(LlmProvider provider, TokenUsageAccumulator accumulator, Duration idleTimeout,
+                            TraceRecorder traceRecorder) {
+        return new UsageRecordingProvider(
+                new StreamIdleTimeoutProvider(new TracingProvider(provider, traceRecorder), idleTimeout),
+                accumulator);
     }
 
     /**

@@ -48,6 +48,16 @@
 - 带参数命令（`/goal`、`/interject`、`/task-kill`）弹输入框收参数，不走模型。
 - `/hooks` 只展示事件、matcher、来源与超时——**脚本正文可能含凭据，不进对话流**；要改脚本请直接读配置文件。
 
+## 排错
+
+- 看到「⚠ 出错：请求被服务商拒绝：…」时，冒号后面是**服务商响应正文里的原话**，那就是原因。
+  例如 `The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed
+  deepseek-v4.1-flash.` —— 设置里 `DEEPSEEK_MODELS` 填了该家不存在的模型名，请求直接被 400 打回。
+- 模型清单（`*_MODELS`）必须写**该家真实存在**的模型名，程序不会替你纠正、也不会回退到默认值：
+  名字不对就是 400，且每次发送都失败。改完在「⚙ 设置」里重新选一次模型即可。
+- 只显示 `400 Bad Request from POST …` 而没有正文时，说明服务商没给正文（少数网关如此），
+  此时按「模型名 / Key / base URL 是否属于同一家」逐项核对。
+
 ## 环境要求
 
 - JDK 17+（`maven.compiler.release=17`）

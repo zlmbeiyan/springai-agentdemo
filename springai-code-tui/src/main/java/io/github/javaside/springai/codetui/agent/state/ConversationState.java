@@ -1537,6 +1537,12 @@ public final class ConversationState implements AgentListener, UiChangeSource {
         if (friendly.isPresent()) {
             return friendly.get();
         }
+        // 4xx 的正文里才有服务商给的原因（Model Not Exist / Invalid request ...）；
+        // 异常自身的 message 只有「400 Bad Request from POST ...」，照着它排查等于没线索。
+        String detail = io.github.javaside.springai.codetui.agent.llm.ProviderErrors.responseMessage(error);
+        if (!detail.isBlank()) {
+            return "请求被服务商拒绝：" + detail;
+        }
         for (Throwable t = error; t != null; t = t.getCause()) {
             String msg = t.getMessage();
             if (msg != null && !msg.isBlank()) return msg;

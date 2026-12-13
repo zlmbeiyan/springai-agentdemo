@@ -321,6 +321,33 @@ class ConversationStateTest {
                 "行文本仍按 80 显示列截断（长路径的文件名本来就进不去）：" + start.text());
     }
 
+    /** 假的 Spring HTTP 异常：只暴露 {@code getResponseBodyAsString()}（ProviderErrors 用反射取正文）。 */
+    private static final class FakeHttpError extends RuntimeException {
+
+        private final String body;
+
+        FakeHttpError(String message, String body) {
+            super(message);
+            this.body = body;
+        }
+
+        public String getResponseBodyAsString() {
+            return body;
+        }
+    }
+
+    @Test
+    void formatErrorShowsProviderResponseBody() {
+        // 用户实际看到的「⚠ 出错：400 Bad Request from POST ...」只有状态码，等于没说；
+        // 服务商给的原因在响应正文里，必须提出来。
+        String shown = ConversationState.formatError(new FakeHttpError(
+                "400 Bad Request from POST https://api.deepseek.com/chat/completions",
+                "{\"error\":{\"message\":\"Invalid request: messages[1] must have role\"}}"));
+
+        assertTrue(shown.contains("messages[1] must have role"), "正文里的原因要显示出来：" + shown);
+        assertFalse(shown.contains("400 Bad Request"), "不要只显示状态码：" + shown);
+    }
+
     @Test
     void isBusy_trueWhenTurnActive_orCompacting_elseFalse() {
         ConversationState s = new ConversationState();

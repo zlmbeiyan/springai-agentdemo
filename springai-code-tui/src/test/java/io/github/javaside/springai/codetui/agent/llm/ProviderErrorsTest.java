@@ -32,6 +32,52 @@ class ProviderErrorsTest {
         assertTrue(ProviderErrors.fatal(error), "重试也没用，应判为致命");
     }
 
+    /**
+     * 假的 Spring HTTP 异常：只暴露 {@code getResponseBodyAsString()}。
+     *
+     * <p>{@code ProviderErrors} 用反射取正文（不想为一行诊断信息引入 spring-webflux 编译期依赖），
+     * 所以这里只要方法名对得上就够，不必真的构造 WebClientResponseException。
+     */
+    private static final class FakeHttpError extends RuntimeException {
+
+        private final String body;
+
+        FakeHttpError(String message, String body) {
+            super(message);
+            this.body = body;
+        }
+
+        public String getResponseBodyAsString() {
+            return body;
+        }
+    }
+
+    @Test
+    @DisplayName("DeepSeek 的「Model Not Exist」也要翻译成「核对模型名」，且判为致命")
+    void modelNotExistIsFatal() {
+        Throwable error = new FakeHttpError(
+                "400 Bad Request from POST https://api.deepseek.com/chat/completions",
+                "{\"error\":{\"message\":\"Model Not Exist\",\"type\":\"invalid_request_error\"}}");
+
+        String friendly = ProviderErrors.friendly(error).orElseThrow();
+
+        assertTrue(friendly.contains("模型"), "要指向模型名：" + friendly);
+        assertTrue(ProviderErrors.fatal(error), "模型名错了重试没用");
+    }
+
+    @Test
+    @DisplayName("没命中关键词时取响应正文里的 error.message：异常 message 只有状态码，等于没说")
+    void responseMessageComesFromBody() {
+        Throwable error = new FakeHttpError(
+                "400 Bad Request from POST https://api.deepseek.com/chat/completions",
+                "{\"error\":{\"message\":\"Invalid request: messages[1] must have role\"}}");
+
+        String detail = ProviderErrors.responseMessage(error);
+
+        assertTrue(detail.contains("messages[1] must have role"), "正文里的原因要提出来：" + detail);
+        assertFalse(detail.contains("400 Bad Request"), "别退回只说明状态码的异常 message：" + detail);
+    }
+
     @Test
     @DisplayName("Key 无效 / 余额不足 / 模型不存在 都有可操作提示")
     void otherFatalErrors() {

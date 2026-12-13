@@ -37,7 +37,8 @@ public final class ProviderErrors {
             new Rule(List.of("invalid api key", "incorrect api key", "invalid_api_key",
                     "api key not valid", "unauthorized", "authentication"),
                     "API Key 无效或已失效：请在「⚙ 设置」里重新填写该 provider 的 Key。"),
-            new Rule(List.of("model not found", "no such model", "does not exist", "unknown model"),
+            new Rule(List.of("model not found", "model not exist", "model_not_exist", "no such model",
+                    "does not exist", "unknown model", "invalid model"),
                     "模型不存在或该 Key 无权访问：请在「⚙ 设置」里核对模型名。"),
             new Rule(List.of("permission denied", "permission_denied"),
                     "该 Key 无权访问这个模型（403）：请检查套餐/权限，或在「⚙ 设置」里换用有权限的模型。"));
@@ -54,6 +55,12 @@ public final class ProviderErrors {
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t.getMessage() != null) {
                 text.append(' ').append(t.getMessage());
+            }
+            // 关键词常常只在响应正文里（DeepSeek 的 400 正文写着 "Model Not Exist"，
+            // 异常 message 只有「400 Bad Request from POST ...」）
+            String body = bodyOf(t);
+            if (!body.isBlank()) {
+                text.append(' ').append(body);
             }
             if (status == null && t instanceof OpenAIServiceException svc) {
                 status = svc.statusCode();
@@ -76,6 +83,69 @@ public final class ProviderErrors {
                     + "）：请检查「⚙ 设置」里的 Key、模型名与套餐额度。");
         }
         return Optional.empty();
+    }
+
+    /**
+     * 从 4xx 的响应正文里取出服务商给的原因（{@code error.message}），取不到返回空串。
+     *
+     * <p><b>为什么需要</b>：Spring 的异常 message 只有
+     * {@code 400 Bad Request from POST https://api.deepseek.com/chat/completions}——它说明「坏了」，
+     * 但真正的原因（{@code Model Not Exist}、{@code Invalid request: ...}）只在响应正文里。
+     * 没有这一步，用户和排查者都只能猜。
+     *
+     * <p><b>正文靠反射取</b>：正文来自 Spring 的 {@code RestClientResponseException} /
+     * {@code WebClientResponseException}，两者的 {@code getResponseBodyAsString()} 同名，
+     * 但 code-tui 并不直接依赖 spring-web(-flux)，为一个诊断字符串引入编译期依赖不划算。
+     */
+    public static String responseMessage(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            String body = bodyOf(t);
+            if (!body.isBlank()) {
+                String message = firstField(body, "message");
+                if (message.isBlank()) {
+                    message = firstField(body, "detail");
+                }
+                if (!message.isBlank()) {
+                    return message;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return "";
+    }
+
+    private static String bodyOf(Throwable t) {
+        try {
+            java.lang.reflect.Method method = t.getClass().getMethod("getResponseBodyAsString");
+            // 测试里的假异常是私有嵌套类：方法本身 public，但声明类不可访问时 invoke 会抛
+            method.trySetAccessible();
+            Object value = method.invoke(t);
+            return value instanceof String text ? text : "";
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return "";
+        }
+    }
+
+    /**
+     * 从 JSON 文本里抠出 {@code "name": "..."} 的值。
+     *
+     * <p>不引 JSON 库：正文形状随服务商变（有的套 {@code error}，有的直接给 {@code detail}），
+     * 抠不到就返回空串、由调用方回退，比为一个诊断字符串多一个解析器划算。
+     */
+    private static String firstField(String json, String name) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\"" + name + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+                .matcher(json);
+        if (!matcher.find()) {
+            return "";
+        }
+        String raw = matcher.group(1)
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
+                .replace("\\n", " ");
+        return raw.length() > 300 ? raw.substring(0, 300) + "…" : raw;
     }
 
     /**

@@ -18,6 +18,8 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URL;
 import java.nio.file.Path;
@@ -31,6 +33,8 @@ import java.util.Map;
  * Agent 装配与输入区在后续任务接入；每一步都能单独验证，出问题时不必在一堆 UI 代码里猜是哪层坏了。
  */
 public final class DesktopLauncher extends Application {
+
+    private static final Logger log = LoggerFactory.getLogger(DesktopLauncher.class);
 
     /** 启动后 2 秒自动退出，供命令行冒烟（无交互环境下验证窗口能起来且不崩）。 */
     static final String SMOKE_FLAG = "--smoke";
@@ -76,10 +80,13 @@ public final class DesktopLauncher extends Application {
         tracePanel.setManaged(false);
         controller.setTracePanel(tracePanel);
         controller.setOnOpenTrace(() -> {
-            if (!tracePanel.isVisible()) {
-                tracePanel.setVisible(true);
-                tracePanel.setManaged(true);
-            }
+            tracePanel.setVisible(true);
+            tracePanel.setManaged(true);
+            // 打宽高而不是只打「已显示」：面板被 BorderPane 挤成 0 宽时，用户看到的就是「点了没反应」。
+            log.info("显示追踪面板：可见={}，managed={}，宽={}，高={}，父节点={}",
+                    tracePanel.isVisible(), tracePanel.isManaged(),
+                    Math.round(tracePanel.getWidth()), Math.round(tracePanel.getHeight()),
+                    tracePanel.getParent() == null ? "无" : tracePanel.getParent().getClass().getSimpleName());
         });
         Runnable hideTrace = () -> {
             tracePanel.setVisible(false);
@@ -90,7 +97,8 @@ public final class DesktopLauncher extends Application {
 
         sidebar.setOnNewSession(() -> {
             topBar.setTitle("新会话");
-            controller.switchSession(SessionIds.newId());
+            // 新会话没有历史可回放，别把空历史当异常去提示（见 switchSession 的 expectHistory）
+            controller.switchSession(SessionIds.newId(), false);
         });
         sidebar.setOnSelect(id -> controller.switchSession(id));
         controller.setOnSessionChanged(id -> {

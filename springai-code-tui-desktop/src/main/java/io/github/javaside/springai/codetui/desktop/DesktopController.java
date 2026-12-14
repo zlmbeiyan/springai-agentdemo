@@ -53,6 +53,15 @@ public final class DesktopController {
     private final AnimationTimer timer;
 
     private volatile CodeTuiApplication.Assembled assembled;
+    /**
+     * 装配代次：每次发起装配自增，worker 回来时对不上就丢弃。
+     *
+     * <p>切换会话是「先清屏、再异步装配」。用户快速连点两条历史会话时会有两个 worker 并发，
+     * 先发的那次完全可能后回来——它会把 {@code assembled} 覆盖成<b>上一个会话</b>的装配，
+     * 而回放用的是 {@code currentSessionId}（新会话），于是「历史加载不出来 / 内容对不上」。
+     * 迟到的结果还会把旧会话的 MCP 子进程与 goal 线程池带进来，所以必须显式关掉再丢弃。
+     */
+    private volatile long assembleSeq;
     private volatile Disposable currentTurn;
     private volatile Path root;
     private volatile String currentSessionId;
@@ -77,6 +86,13 @@ public final class DesktopController {
     private List<String> pendingHistoryReasoning;
     /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
     private volatile boolean replayOnAttach = true;
+    /**
+     * 用户主动切到了某个会话：这次装配若读不到历史，必须说出来。
+     *
+     * <p>静默的空白无法与「这个会话本来就是空的」区分——用户看到的是「记录没了」，
+     * 而真正的原因（文件读失败 / 会话 id 对不上）只留在日志里，而桌面端没有控制台。
+     */
+    private boolean expectHistory;
     private Consumer<String> onSessionChanged = id -> { };
     /** 右侧追踪面板；未接入时为 null（冒烟与早期启动路径都可能还没建）。 */
     private TracePanel tracePanel;
@@ -147,6 +163,8 @@ public final class DesktopController {
         this.root = root;
         this.currentSessionId = sessionId;
         this.env = env == null ? System.getenv() : env;
+        long seq = ++assembleSeq;
+        log.info("发起装配：session={}，seq={}", sessionId, seq);
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
@@ -154,14 +172,27 @@ public final class DesktopController {
                 if (result == null) {
                     // 走输入区上方的引导条，不进对话流：写进对话流就是一条永久记录，用户配好 key、
                     // 连上模型之后它还挂在那儿，每重连一次再多一条，自相矛盾。
-                    Platform.runLater(() -> composer.showKeyHint(
-                            "尚未配置任何模型 API Key：点右上角「⚙ 设置」填一家（如 DeepSeek）即可开始。"));
+                    Platform.runLater(() -> {
+                        if (seq == assembleSeq) {
+                            composer.showKeyHint(
+                                    "尚未配置任何模型 API Key：点右上角「⚙ 设置」填一家（如 DeepSeek）即可开始。");
+                        }
+                    });
                     return;
                 }
-                Platform.runLater(() -> attach(result));
+                Platform.runLater(() -> {
+                    if (seq != assembleSeq) {
+                        log.info("丢弃迟到装配：seq={}（当前 {}）", seq, assembleSeq);
+                        discardStale(result);   // 用户已经切走：迟到的那份不能接管界面
+                        return;
+                    }
+                    attach(result);
+                });
             } catch (Throwable t) {
-                log.error("桌面端装配失败", t);
-                state.pushInfo("装配失败：" + t);
+                if (seq == assembleSeq) {
+                    log.error("桌面端装配失败", t);
+                    state.pushInfo("装配失败：" + t);
+                }
             }
         }, "desktop-assemble");
         worker.setDaemon(true);
@@ -191,16 +222,45 @@ public final class DesktopController {
             old.goalRunner().close();
         }
         this.replayOnAttach = false;
+        this.expectHistory = false;                    // 重连不重放，别把用户的会话清空误报成「记录没了」
         state.pushInfo("正在按新设置重新连接模型…");
         assembleAsync(workspace, sessionId, env);
     }
 
+    /**
+     * 迟到的装配结果：用户已经切到别的会话了，这份不能接管界面。
+     *
+     * <p>但仍必须关掉它拉起的资源——{@code assemble} 可能已经起了 MCP 子进程与 goal 线程池，
+     * 直接丢掉就是每快速切一次会话泄漏一批进程（与 {@code reassemble} 的收尾纪律同一理由）。
+     */
+    private static void discardStale(CodeTuiApplication.Assembled stale) {
+        try {
+            stale.mcpRegistry().close();
+            stale.goalRunner().close();
+        } catch (RuntimeException e) {
+            log.warn("关闭迟到装配的资源失败（{}）", e.toString());
+        }
+    }
+
     void attach(CodeTuiApplication.Assembled result) {
+        log.info("装配完成：session={}，重放历史={}", currentSessionId, replayOnAttach);
         this.assembled = result;
         composer.setAssembled(true);                   // 能力面板据此启用只读/写命令
         composer.hideKeyHint();                        // 已连上模型，「去配 key」的引导就没有意义了
         if (replayOnAttach) {
-            replayIfResumed(result);
+            // 清屏放在这里而不是 switchSession：装配是异步的，清屏与回放之间隔着一整个装配期。
+            // 装配慢、读历史为空、回放抛异常——任何一种都会留下「一片空白且旧内容已不可恢复」，
+            // 这正是用户看到「切个会话记录全没了」的原因。清屏必须在确认拿到装配结果之后。
+            //
+            // 连 Error 一起兜：追踪/回放链路里缺 class（NoClassDefFoundError）不会走 RuntimeException 分支，
+            // 以前就那样直接从 runLater 逃掉——桌面端没有控制台，用户只看到一片空白，连日志都没有。
+            try {
+                resetViewForSession();
+                replayIfResumed(result);
+            } catch (RuntimeException | Error e) {
+                log.warn("恢复会话历史失败（{}）", e.toString());
+                state.pushInfo("恢复会话历史失败：" + e);
+            }
         }
         // 显示中文家名而不是 provider id：`qwen/deepseek-v4.1-flash` 这种「通义千问配了
         // deepseek 模型名」的组合，用 id 显示几乎看不出问题，中文名一眼就能发现填错了页签。
@@ -242,24 +302,54 @@ public final class DesktopController {
             history = result.runtime().sessionService().getMessages(sessionId);
         } catch (RuntimeException e) {
             log.warn("读取会话历史失败（{}）", e.toString());
+            state.pushInfo("读取会话历史失败：" + e);
             return;
         }
+        log.info("读取历史：session={}，消息={}", sessionId, history.size());
         if (history.isEmpty()) {
+            if (expectHistory) {
+                expectHistory = false;
+                // 用户点的是侧栏里一条已有会话，读回 0 条只可能是文件读不到 / id 对不上。
+                // 不说出来的话，对话区就是一片空白——和「记录被删了」看不出区别。
+                state.pushInfo("该会话没有可回放的历史记录（文件可能不存在、为空或已损坏）。");
+            }
             return;
         }
-        GoalManager goalManager = result.agent().goal();
-        GoalStateSnapshot restored = (goalManager != null && goalManager.restoreFrom(sessionId))
-                ? goalManager.snapshot()
-                : null;
+        expectHistory = false;
+        // goal 快照与追踪存档都是「锦上添花」的旁挂数据，任何一份读不出来都不能把正文回放一起拖死。
+        // 之前两者裸调：goal 快照损坏 / 存档目录异常时，异常从这里逃到 FX 线程被静默吞掉，
+        // 用户看到的现象就是「读到 82 条历史，然后对话区一片空白，日志里什么都没有」。
+        GoalStateSnapshot restored = null;
+        try {
+            GoalManager goalManager = result.agent().goal();
+            restored = (goalManager != null && goalManager.restoreFrom(sessionId))
+                    ? goalManager.snapshot()
+                    : null;
+        } catch (RuntimeException e) {
+            log.warn("恢复 goal 快照失败（{}），继续回放正文", e.toString());
+        }
         // 存档读回来的 TurnTrace.turnId() 就是文件名里的 traceId——正好是气泡要带的那套键。
         // 带上该轮用户原话交给核心配对：消息比存档多（追踪上线前的老回合）时，按序硬配会串号。
-        List<ReplayTurn> turns = TraceStore.load(sessionId).stream()
-                .map(t -> new ReplayTurn(t.turnId(), TraceStore.userText(t)))
-                .toList();
+        List<ReplayTurn> turns;
+        try {
+            turns = TraceStore.load(sessionId).stream()
+                    .map(t -> new ReplayTurn(t.turnId(), TraceStore.userText(t)))
+                    .toList();
+        } catch (RuntimeException e) {
+            // 追踪存档读不出来只是「历史气泡没有 ⏱ 按钮」，正文照样要回放
+            log.warn("读取追踪存档失败（{}），历史气泡不挂追踪按钮", e.toString());
+            turns = List.of();
+        }
+        log.info("回放：消息={}，追踪存档={}", history.size(), turns.size());
         state.replayHistory(history, "已恢复会话", restored, turns);
         // 思考过程不在会话消息里（核心落盘时丢弃 metadata / reasoning），
         // 由桌面端旁挂存档补回来；轮数对不上时 ReasoningLog.inject 会整批放弃。
-        pendingHistoryReasoning = ReasoningLog.load(root, sessionId);
+        try {
+            pendingHistoryReasoning = ReasoningLog.load(root, sessionId);
+        } catch (RuntimeException e) {
+            log.warn("读取思考存档失败（{}），本次不回放思考块", e.toString());
+            pendingHistoryReasoning = null;
+        }
     }
 
     /**
@@ -269,9 +359,18 @@ public final class DesktopController {
      * 它的迟到事件会写进新会话（见 {@link SessionSwitchGuard}）。
      */
     public void switchSession(String sessionId) {
+        switchSession(sessionId, true);
+    }
+
+    /**
+     * @param expectHistory 这次切换是不是「打开一条已有会话」。新建会话时传 false——
+     *                      否则空历史会被当成异常，每开一个新会话都弹一句「没有可回放的历史」。
+     */
+    public void switchSession(String sessionId, boolean expectHistory) {
         if (sessionId == null || sessionId.isBlank()) {
             return;
         }
+        log.info("切换会话：session={}，expectHistory={}", sessionId, expectHistory);
         SessionSwitchGuard.cancelRunningTurn(state);
 
         CodeTuiApplication.Assembled old = assembled;
@@ -287,23 +386,34 @@ public final class DesktopController {
         turnStartedNanos = 0L;
         turnStartedAt = null;
         usageAtTurnStart = null;
-        reasoningBaseline.resetTo("");   // 换会话：思考块随对话区一起清掉，增量基线也要归零
-        reasoningOpen = false;
-        conversation.clear();
-        modal.reset();                 // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
         onSessionChanged.accept(sessionId);
-        traceToggle.close();
-        conversation.setActiveTrace(-1L);
-        currentTraceId = -1L;          // 旧会话的存档号不能带到新会话的气泡上
-        if (tracePanel != null) {
-            // 换会话：清掉上一会话的追踪与高亮，避免旧回合内容留在面板里
-            tracePanel.show(null);
-        }
 
         Path workspace = root;
         if (workspace != null) {
             this.replayOnAttach = true;              // 换会话要重放新会话的历史
+            this.expectHistory = expectHistory;      // 打开已有会话时，读不到历史必须说出来
             assembleAsync(workspace, sessionId);
+        }
+    }
+
+    /**
+     * 换会话后、回放之前清空对话区。
+     *
+     * <p>原先这段在 {@code switchSession} 里，紧跟着就是一次异步装配——清屏与回放之间隔着一整个
+     * 装配期。装配迟到、读历史为空、回放抛异常、装配返回 null（key 被删）……任何一条成立，
+     * 用户看到的就是「旧记录已被清空、新记录又没补上」的空白界面，而且没有任何提示。
+     * 挪到装配结果到手之后，最坏情况也还留着旧对话，能看出「这次没切成功」。
+     */
+    private void resetViewForSession() {
+        reasoningBaseline.resetTo("");   // 思考块随对话区一起清掉，增量基线也要归零
+        reasoningOpen = false;
+        conversation.clear();
+        modal.reset();                   // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
+        traceToggle.close();
+        conversation.setActiveTrace(-1L);
+        currentTraceId = -1L;            // 旧会话的存档号不能带到新会话的气泡上
+        if (tracePanel != null) {
+            tracePanel.show(null);       // 换会话：清掉上一会话的追踪与高亮
         }
     }
 
@@ -344,6 +454,10 @@ public final class DesktopController {
      * 追踪存档优先，回合进行中还没落盘时用内存快照兜底。
      */
     public void showTraceForTurn(long traceId) {
+        // 一行日志是这条链路上唯一的可观测点：气泡按钮 → JS 队列 → 每帧取走 → 这里。
+        // 桌面端没有控制台，用户报「点了没反应」时，有这行才分得清「点击没传过来」和「面板没显示」。
+        log.info("追踪按钮：turnId={}，面板={}，本回合 traceId={}", traceId,
+                tracePanel == null ? "未接入" : "已接入", currentTraceId);
         if (tracePanel == null || traceId < 0L) {
             return;
         }
@@ -365,6 +479,12 @@ public final class DesktopController {
         onOpenTrace.run();
         tracePanel.show(trace);
         conversation.setActiveTrace(traceId);
+        // 「点了没反应」有两种完全不同的走法：面板没显示，和面板显示了却是空的。
+        // 打出可见性与事件数，一次就能分清（宽高说明它是不是被挤成了 0）。
+        log.info("追踪面板：事件={}，可见={}，managed={}，宽={}，高={}，父节点={}",
+                trace == null ? 0 : trace.events().size(), tracePanel.isVisible(), tracePanel.isManaged(),
+                Math.round(tracePanel.getWidth()), Math.round(tracePanel.getHeight()),
+                tracePanel.getParent() == null ? "无" : tracePanel.getParent().getClass().getSimpleName());
     }
 
     /** 装配是否完成（冒烟用）。 */
@@ -672,8 +792,10 @@ public final class DesktopController {
                 }
                 try {
                     showTraceForTurn(Long.parseLong(line.strip()));
-                } catch (NumberFormatException e) {
-                    log.warn("忽略非法的追踪按钮 turnId：{}", line);
+                } catch (RuntimeException e) {
+                    // 追踪是旁挂功能，异常绝不能从这里逃出去：AnimationTimer 的 handle 一抛，
+                    // 整个每帧循环就停了——表现是「点了按钮没反应，之后界面也再不刷新」。
+                    log.warn("处理追踪按钮动作失败（turnId 行 {}）：{}", line, e.toString());
                 }
             }
         }

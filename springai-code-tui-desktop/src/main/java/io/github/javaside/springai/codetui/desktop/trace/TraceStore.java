@@ -42,10 +42,6 @@ public final class TraceStore {
 
     private static final Logger log = LoggerFactory.getLogger(TraceStore.class);
 
-    /** 匹配 {@code "key": "value"} 或 {@code "key": 123}（值里允许转义序列）。 */
-    private static final Pattern FIELD =
-            Pattern.compile("\"(\\w+)\":(?:\"((?:[^\"\\\\]|\\\\.)*)\"|(-?\\d+))");
-
     private static final Pattern TURN_FILE = Pattern.compile("(\\d+)\\.jsonl");
 
     /** 保存一个回合；空回合不落盘（避免面板里出现一堆空条目）。 */
@@ -168,13 +164,69 @@ public final class TraceStore {
         return new TurnTrace(turnId, events);
     }
 
-    /** 解析一行；不是本类写出的形状就返回 null（调用方跳过）。 */
+    /**
+     * 解析一行；不是本类写出的形状就返回 null（调用方跳过）。
+     *
+     * <p><b>这里不能用正则</b>：{@code "(?:[^"\\]|\\.)*"} 这类模式在长串上会指数级回溯，
+     * 而 Java 正则的回溯消耗的是调用栈——存档里 {@code input}/{@code output} 允许到 32K
+     * （见 {@code TraceText}），于是一次 load 就抛 {@code StackOverflowError}。
+     * 用户实测表现：切到有历史的消息就「记录全没了」，日志只有一句
+     * 「恢复会话历史失败（java.lang.StackOverflowError）」。
+     *
+     * <p>改成按字符线性扫描：耗时 O(n)，与内容里的引号/反斜杠数量无关。
+     */
     static TraceEvent parse(String line) {
+        if (line == null) {
+            return null;
+        }
         Map<String, String> fields = new HashMap<>();
-        Matcher matcher = FIELD.matcher(line);
-        while (matcher.find()) {
-            String text = matcher.group(2);
-            fields.put(matcher.group(1), text != null ? unescape(text) : matcher.group(3));
+        int n = line.length();
+        int i = 0;
+        while (i < n) {
+            int keyOpen = line.indexOf('"', i);
+            if (keyOpen < 0) {
+                break;
+            }
+            int keyClose = line.indexOf('"', keyOpen + 1);
+            if (keyClose < 0) {
+                break;
+            }
+            String key = line.substring(keyOpen + 1, keyClose);
+            int colon = line.indexOf(':', keyClose + 1);
+            if (colon < 0) {
+                break;
+            }
+            int valueStart = colon + 1;
+            while (valueStart < n && line.charAt(valueStart) == ' ') {
+                valueStart++;
+            }
+            if (valueStart < n && line.charAt(valueStart) == '"') {
+                // 字符串值：把转义序列原样收下，交给 unescape 还原（与旧实现的入参形态一致）
+                StringBuilder raw = new StringBuilder();
+                int j = valueStart + 1;
+                while (j < n) {
+                    char c = line.charAt(j);
+                    if (c == '\\' && j + 1 < n) {
+                        raw.append(c).append(line.charAt(j + 1));
+                        j += 2;
+                        continue;
+                    }
+                    if (c == '"') {
+                        break;
+                    }
+                    raw.append(c);
+                    j++;
+                }
+                fields.put(key, unescape(raw.toString()));
+                i = j + 1;
+            } else {
+                int j = valueStart;
+                while (j < n && (line.charAt(j) == '-' || Character.isDigit(line.charAt(j)))) {
+                    j++;
+                }
+                fields.put(key, line.substring(valueStart, j));
+                i = Math.max(j, valueStart + 1);
+            }
         }
         String stage = fields.get("stage");
         if (stage == null) {

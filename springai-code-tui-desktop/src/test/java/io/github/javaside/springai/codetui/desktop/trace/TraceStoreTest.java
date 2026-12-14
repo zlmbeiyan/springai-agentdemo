@@ -114,6 +114,26 @@ class TraceStoreTest {
     }
 
     @Test
+    @DisplayName("超长字段读回不炸栈：回归 StackOverflowError")
+    void parsesLongFieldWithoutStackOverflow() {
+        // 真实存档里 input/output 允许到 32K。旧实现用正则
+        // "(?:\"((?:[^\"\\\\]|\\\\.)*)\")" 解析，长串上回溯是指数级、且 Java 正则回溯吃调用栈，
+        // 于是一次 load 就抛 StackOverflowError —— 表现是「切会话后历史一片空白」。
+        StringBuilder big = new StringBuilder(30_000);
+        for (int i = 0; i < 3_000; i++) {
+            big.append("引号\"与反斜杠\\与中文");
+        }
+        String payload = big.toString();
+        TraceEvent event = new TraceEvent(1, TraceStage.TOOL, "a#b", "s", payload, "", 1L, 0L, TraceEvent.OK);
+
+        TraceStore.save("s-long", new TurnTrace(1L, List.of(event)), 1_700_000_000_100L);
+
+        List<TurnTrace> loaded = TraceStore.load("s-long");
+        assertEquals(1, loaded.size(), "长字段不能让整份存档读不出来");
+        assertEquals(payload, loaded.get(0).events().get(0).input(), "转义往返必须完整");
+    }
+
+    @Test
     @DisplayName("loadLatest 只取 turnId 最大的回合（点追踪按钮只看当前这一轮）")
     void loadLatestReturnsHighestTurnId() {
         String session = "s-latest";

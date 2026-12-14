@@ -5,6 +5,8 @@ import io.github.javaside.springai.codetui.agent.llm.ModelOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
@@ -103,11 +105,11 @@ class TracingChatModelTest {
     }
 
     @Test
-    @DisplayName("同步调用记一条 MODEL_REQUEST，含 usage 摘要")
+    @DisplayName("同步调用记一条 MODEL_REQUEST：回复进 output，用量进 summary")
     void callRecordsModelRequestWithUsage() {
         TraceRecorder recorder = new TraceRecorder(100);
         recorder.startTurn(1L);
-        ChatModel model = new StubChatModel(Flux.just(chunk("x")), withUsage(chunk("ok"), 100, 20));
+        ChatModel model = new StubChatModel(Flux.just(chunk("x")), withUsage(chunk("这是回复"), 100, 20));
         TracingChatModel tracing = new TracingChatModel(model, recorder);
 
         tracing.call(prompt());
@@ -116,8 +118,109 @@ class TracingChatModelTest {
         assertEquals(1, events.size(), "同步调用只有一条：" + events);
         TraceEvent request = events.get(0);
         assertEquals(TraceStage.MODEL_REQUEST, request.stage());
-        assertTrue(request.output().contains("100"), "要看到输入 token：" + request.output());
-        assertTrue(request.output().contains("20"), "要看到输出 token：" + request.output());
+        assertTrue(request.summary().contains("in 100 / out 20"), "用量要在摘要里看得到：" + request.summary());
+        assertEquals("这是回复", request.output(), "output 要放模型回复正文，不再被用量占用");
+    }
+
+    @Test
+    @DisplayName("输入记完整上下文：system + 历史 + 本问，不止最后一条")
+    void recordsWholePromptAsInput() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        recorder.startTurn(1L);
+        TracingChatModel tracing = new TracingChatModel(
+                new StubChatModel(Flux.just(chunk("好")), chunk("好")), recorder);
+        Prompt prompt = new Prompt(List.of(
+                new SystemMessage("你是编码助手"),
+                new UserMessage("第一问"),
+                new AssistantMessage("第一答"),
+                new UserMessage("第二问")),
+                ChatOptions.builder().model("deepseek-flash").build());
+
+        tracing.call(prompt);
+
+        String input = find(recorder.snapshot().events(), TraceStage.MODEL_REQUEST).input();
+        assertTrue(input.contains("你是编码助手"), "system 提示也是「输入了什么」的一部分：" + input);
+        assertTrue(input.contains("第一问") && input.contains("第一答"), "历史上下文要能看见：" + input);
+        assertTrue(input.contains("第二问"), "本次提问要在：" + input);
+        assertTrue(input.contains("[4/4] USER"), "带位置编号便于对照：" + input);
+    }
+
+    @Test
+    @DisplayName("输入里附带工具往返：assistant 的 tool_call 与 tool 的响应")
+    void recordsToolRoundTripInPrompt() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        recorder.startTurn(1L);
+        TracingChatModel tracing = new TracingChatModel(
+                new StubChatModel(Flux.just(chunk("好")), chunk("好")), recorder);
+        Prompt prompt = new Prompt(List.of(
+                AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(List.of(new AssistantMessage.ToolCall("c1", "function", "Read",
+                                "{\"path\":\"a.txt\"}")))
+                        .build(),
+                ToolResponseMessage.builder()
+                        .responses(List.of(new ToolResponseMessage.ToolResponse("c1", "Read", "文件内容-ABC")))
+                        .build(),
+                new UserMessage("继续")),
+                ChatOptions.builder().model("deepseek-flash").build());
+
+        tracing.call(prompt);
+
+        String input = find(recorder.snapshot().events(), TraceStage.MODEL_REQUEST).input();
+        assertTrue(input.contains("[tool_call] Read {\"path\":\"a.txt\"}"), "模型发起的工具调用要在：" + input);
+        assertTrue(input.contains("[tool_response] Read → 文件内容-ABC"), "工具返回给模型的内容要在：" + input);
+    }
+
+    @Test
+    @DisplayName("流式把各段增量拼成完整回复写进 output")
+    void streamRecordsConcatenatedReply() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        recorder.startTurn(1L);
+        TracingChatModel tracing = new TracingChatModel(
+                new StubChatModel(Flux.just(chunk("你"), chunk("好"), chunk("，世界")), chunk("ok")), recorder);
+
+        tracing.stream(prompt()).blockLast();
+
+        TraceEvent request = find(recorder.snapshot().events(), TraceStage.MODEL_REQUEST);
+        assertEquals("你好，世界", request.output(), "模型回复要完整留下，而不是只有 token 数");
+        assertTrue(request.input().contains("介绍下自己"), "输入也要在：" + request.input());
+    }
+
+    @Test
+    @DisplayName("流式中途失败：保留已经吐出来的半截回复，并标 fail")
+    void streamFailureKeepsPartialReply() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        recorder.startTurn(1L);
+        TracingChatModel tracing = new TracingChatModel(
+                new StubChatModel(Flux.concat(Flux.just(chunk("半截")), Flux.error(new IllegalStateException("503"))),
+                        chunk("ok")), recorder);
+
+        assertThrows(IllegalStateException.class, () -> tracing.stream(prompt()).blockLast());
+
+        TraceEvent request = find(recorder.snapshot().events(), TraceStage.MODEL_REQUEST);
+        assertTrue(request.failed());
+        assertEquals("半截", request.output(), "失败前已收到的内容也要能看");
+    }
+
+    @Test
+    @DisplayName("模型只回了 tool_calls（正文为空）：output 列出调用了哪些工具")
+    void callRecordsToolCallsWhenReplyIsEmpty() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        recorder.startTurn(1L);
+        ChatResponse toolOnly = new ChatResponse(List.of(new Generation(
+                AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(List.of(new AssistantMessage.ToolCall("c1", "function", "Read",
+                                "{\"path\":\"a.txt\"}")))
+                        .build())));
+        TracingChatModel tracing = new TracingChatModel(
+                new StubChatModel(Flux.just(chunk("x")), toolOnly), recorder);
+
+        tracing.call(prompt());
+
+        String output = find(recorder.snapshot().events(), TraceStage.MODEL_REQUEST).output();
+        assertTrue(output.contains("[调用工具] Read {\"path\":\"a.txt\"}"),
+                "这一步不是「没回复」，而是模型决定调工具：" + output);
     }
 
     @Test

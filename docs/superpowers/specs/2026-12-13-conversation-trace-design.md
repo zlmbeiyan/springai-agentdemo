@@ -15,7 +15,9 @@
 ## 2. 非目标
 
 - **不做字节码插桩**（ByteBuddy / java agent）。理由见 §4.3。
-- 不展示完整的原始 payload（对话全文、文件内容）。默认只留摘要，且硬截断。
+- ~~不展示完整的原始 payload（对话全文、文件内容）。默认只留摘要，且硬截断。~~
+  （2026-12-14 用户要求记录模型请求/回复/工具内容，默认折叠、点击展开，见
+  [`2026-12-14-trace-content-detail-design.md`](2026-12-14-trace-content-detail-design.md)）
 - 不做火焰图 / 性能剖析；不做跨会话聚合分析。
 - 不改会话 JSON 格式（沿用 `ReasoningLog` 的旁挂存档先例）。
 
@@ -53,7 +55,8 @@ record TraceEvent(long seq, TraceStage stage, String classMethod, String summary
 ```
 
 - `classMethod` 用 `类#方法` 形式（如 `TracingChatModel#stream`），这是「程序内部调用了谁」的答案。
-- `summary` 是给初学者看的一句话；`input`/`output` 是**摘要**（硬截断 2048 字符）。
+- `summary` 是给初学者看的一句话（硬截断 2048 字符）；`input`/`output` 是**详情**
+  （硬截断 32768 字符，详见 [`2026-12-14-trace-content-detail-design.md`](2026-12-14-trace-content-detail-design.md)）。
 - `startMillis` 用于时间线排序与墙钟显示，`durationNanos` 是真实跨度（`System.nanoTime`）。
 
 `TraceRecorder`：线程安全（reactor 线程与 agent 线程都会写），按回合收集，`snapshot()` 产出
@@ -81,7 +84,8 @@ record TraceEvent(long seq, TraceStage stage, String classMethod, String summary
 ### 4.4 性能与体积红线
 
 - **逐 token 不落事件**：思考与正文只在聚合后各记一条（字数 + 起止）。
-- 单回合 ≤ 2000 事件；单字段 ≤ 2048 字符（截断加 `…`）。
+- 单回合 ≤ 2000 事件；`summary` ≤ 2048 字符、`input`/`output` ≤ 32768 字符
+  （截断加 `…`，详情另标原文长度）。
 - 写盘只在回合结束做一次（JSONL），不在热路径上做 IO。
 - 追踪失败绝不影响对话：记录器内部吞异常，`TraceStore` 写失败只记 WARN。
 
@@ -92,6 +96,9 @@ record TraceEvent(long seq, TraceStage stage, String classMethod, String summary
 行格式手写 JSON（含最小转义），不引新依赖（桌面端目前没有 Jackson 使用先例）。
 
 ### 4.6 UI（桌面端）
+
+> 2026-12-14 调整：入口改为输入区旁 ⏱ 按钮，面板去掉回合选择、只显示当前回合（见
+> `2026-12-14-trace-current-turn-design.md`）。下列一期 UI 描述保留为历史记录。
 
 - 顶栏加 `⏱ 追踪` 开关，右侧滑出 `TracePanel`（`BorderPane#setRight`）。
 - 面板顶部：回合选择（`ComboBox`，默认最新）+ 汇总（总耗时 / 模型调用次数 / 工具次数）。
@@ -109,7 +116,8 @@ record TraceEvent(long seq, TraceStage stage, String classMethod, String summary
 
 ## 6. 风险
 
-- **隐私**：请求摘要可能含路径与片段。默认截断到 2048 字符，且只落摘要不落全文。
+- **隐私**：追踪文件含模型请求全文、回复与工具内容，只落本机 `~/.codetui/desktop/trace/`；
+  字段上限与折叠展示见 [`2026-12-14-trace-content-detail-design.md`](2026-12-14-trace-content-detail-design.md)。
 - **时序准确性**：所有时间戳必须来自回调发生处的 `nanoTime`，不能采 UI 帧时刻。
 - **并发分支**：子 agent / 后台任务会并发产生事件，一期只保证主干顺序（单线程段），
   分支在二期用 `spanId/parentId` 表达。

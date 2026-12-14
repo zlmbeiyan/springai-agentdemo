@@ -213,6 +213,42 @@ class TracingAgentListenerTest {
         TraceEvent event = trace.events().get(0);
         assertEquals(TraceStage.REASONING, event.stage());
         assertTrue(event.summary().contains("7"), "3+4=7 个字，摘要要报字数：" + event.summary());
+        assertEquals("先看看目录结构", event.output(), "思考正文也要记下来，面板展开能看");
+    }
+
+    @Test
+    @DisplayName("超长思考截到 MAX_DETAIL 并写明只保留了前多少字符")
+    void oversizedReasoningIsCappedWithNote() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        TracingAgentListener listener = new TracingAgentListener(new Recorder(), recorder);
+        String huge = "思".repeat(TraceText.MAX_DETAIL + 5000);
+
+        listener.onTurnStarted(1L);
+        listener.onReasoningToken(1L, huge);
+        listener.onAssistantToken(1L, "答");
+
+        TraceEvent event = recorder.snapshot().events().get(0);
+        assertTrue(event.output().length() <= TraceText.MAX_DETAIL,
+                "单字段不能超过上限，实际 " + event.output().length());
+        assertTrue(event.output().contains("思考过长，只保留前"), "要说明这是节选：" + event.output().substring(Math.max(0, event.output().length() - 40)));
+        assertTrue(event.output().startsWith("思思思"), "保留的是前段内容");
+        assertTrue(event.summary().contains(String.valueOf(huge.length())),
+                "摘要报的是真实总字数，不是截断后的：" + event.summary());
+    }
+
+    @Test
+    @DisplayName("工具入参与输出超过 2048 字符时完整保留（详情档 32K）")
+    void toolDetailsAreNotCutAt2048() {
+        TraceRecorder recorder = new TraceRecorder(100);
+        TracingAgentListener listener = new TracingAgentListener(new Recorder(), recorder);
+        String body = "文件内容".repeat(1500);   // 6000 字符
+
+        listener.onTurnStarted(1L);
+        listener.onToolStarted(1L, "Read", "{\"path\":\"big.txt\"}");
+        listener.onToolFinished(1L, "Read", body, true);
+
+        TraceEvent event = recorder.snapshot().events().get(0);
+        assertEquals(body, event.output(), "工具拿到了什么要能看全，不能停在 2048");
     }
 
     @Test

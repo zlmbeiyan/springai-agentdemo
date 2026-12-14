@@ -45,6 +45,9 @@ public final class TracingAgentListener implements AgentListener {
     private long reasoningStartMillis;
     private long reasoningStartNanos;
     private long reasoningChars;
+    /** 思考正文（封顶 {@link TraceText#MAX_DETAIL}，超了只留前面并打标）。 */
+    private final StringBuilder reasoningText = new StringBuilder();
+    private boolean reasoningOverflow;
 
     private volatile long compactionStartMillis;
     private volatile long compactionStartNanos;
@@ -86,6 +89,16 @@ public final class TracingAgentListener implements AgentListener {
                 reasoningStartNanos = System.nanoTime();
             }
             reasoningChars += token.length();
+            int room = TraceText.MAX_DETAIL - reasoningText.length();
+            if (room <= 0) {
+                reasoningOverflow = true;
+            } else {
+                int take = Math.min(room, token.length());
+                reasoningText.append(token, 0, take);
+                if (take < token.length()) {
+                    reasoningOverflow = true;
+                }
+            }
         }
     }
 
@@ -322,11 +335,13 @@ public final class TracingAgentListener implements AgentListener {
                 ok ? TraceEvent.OK : TraceEvent.FAIL));
     }
 
-    /** 把累积的思考落成一条事件；没有思考时什么也不做。 */
+    /** 把累积的思考落成一条事件（带思考正文）；没有思考时什么也不做。 */
     private void flushReasoning() {
         long chars;
         long startMillis;
         long startNanos;
+        String text;
+        boolean overflow;
         synchronized (reasoningLock) {
             if (reasoningChars == 0L) {
                 return;
@@ -334,11 +349,22 @@ public final class TracingAgentListener implements AgentListener {
             chars = reasoningChars;
             startMillis = reasoningStartMillis;
             startNanos = reasoningStartNanos;
+            text = reasoningText.toString();
+            overflow = reasoningOverflow;
             reasoningChars = 0L;
+            reasoningText.setLength(0);
+            reasoningOverflow = false;
+        }
+        String detail = text;
+        if (overflow) {
+            // 标记本身也要落在 MAX_DETAIL 以内，否则 TraceEvent 的二次截断会把这句话切掉。
+            // 留 48 字符给「…（思考过长，只保留前 NNNNN 字符）」，再把正文裁到剩下的额度。
+            int room = Math.max(0, TraceText.MAX_DETAIL - 48);
+            String kept = text.length() > room ? text.substring(0, room) : text;
+            detail = kept + "…（思考过长，只保留前 " + kept.length() + " 字符）";
         }
         recorder.add(TraceEvent.span(TraceStage.REASONING, SELF + "onReasoningToken",
-                "思考 " + chars + " 字", "", "（内容不入追踪，只记字数与耗时）",
-                startMillis, elapsed(startNanos), TraceEvent.OK));
+                "思考 " + chars + " 字", "", detail, startMillis, elapsed(startNanos), TraceEvent.OK));
     }
 
     private static String toolKey(String taskId, String toolName) {

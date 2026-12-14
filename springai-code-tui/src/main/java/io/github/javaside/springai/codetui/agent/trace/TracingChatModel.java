@@ -1,9 +1,12 @@
 package io.github.javaside.springai.codetui.agent.trace;
 
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
@@ -54,8 +57,8 @@ public final class TracingChatModel implements ChatModel {
         try {
             ChatResponse response = delegate.call(prompt);
             recorder.add(TraceEvent.span(TraceStage.MODEL_REQUEST, SELF + "call",
-                    requestSummary(prompt, "同步调用", 0), requestInput(prompt), usageSummary(response),
-                    startMillis, elapsed(startNanos), TraceEvent.OK));
+                    requestSummary(prompt, "同步调用", 0, usageSummary(response)), requestInput(prompt),
+                    replyText(response), startMillis, elapsed(startNanos), TraceEvent.OK));
             return response;
         } catch (RuntimeException error) {
             recorder.add(TraceEvent.span(TraceStage.MODEL_REQUEST, SELF + "call",
@@ -74,10 +77,12 @@ public final class TracingChatModel implements ChatModel {
             AtomicInteger chunks = new AtomicInteger();
             AtomicReference<String> usage = new AtomicReference<>("");
             AtomicReference<String> failure = new AtomicReference<>();
+            StringBuilder reply = new StringBuilder();
 
             return delegate.stream(prompt)
                     .doOnNext(response -> {
                         chunks.incrementAndGet();
+                        appendReplyText(reply, response);
                         String seen = usageSummary(response);
                         if (!seen.isEmpty()) {
                             usage.set(seen);   // 流式 chunk 的 usage 是累计值，取最新的即可
@@ -93,14 +98,14 @@ public final class TracingChatModel implements ChatModel {
                         String error = failure.get();
                         recorder.add(TraceEvent.span(TraceStage.MODEL_REQUEST, SELF + "stream",
                                 error == null
-                                        ? requestSummary(prompt, "流式", chunks.get())
+                                        ? requestSummary(prompt, "流式", chunks.get(), usage.get())
                                         : "模型调用失败 · " + error,
-                                requestInput(prompt), usage.get(), startMillis,
+                                requestInput(prompt), reply.toString(), startMillis,
                                 elapsed(startNanos), error == null ? TraceEvent.OK : TraceEvent.FAIL));
                     })
                     .doOnCancel(() -> recorder.add(TraceEvent.span(TraceStage.MODEL_REQUEST, SELF + "stream",
-                            requestSummary(prompt, "流式（已取消）", chunks.get()),
-                            requestInput(prompt), usage.get(), startMillis, elapsed(startNanos),
+                            requestSummary(prompt, "流式（已取消）", chunks.get(), usage.get()),
+                            requestInput(prompt), reply.toString(), startMillis, elapsed(startNanos),
                             TraceEvent.OK)));
         });
     }
@@ -122,9 +127,10 @@ public final class TracingChatModel implements ChatModel {
 
     // ── 摘要 ──
 
-    private static String requestSummary(Prompt prompt, String kind, int chunks) {
+    private static String requestSummary(Prompt prompt, String kind, int chunks, String usage) {
         String head = modelOf(prompt) + " · " + prompt.getInstructions().size() + " 条消息 · " + kind;
-        return chunks > 0 ? head + " · " + chunks + " 段增量" : head;
+        String withChunks = chunks > 0 ? head + " · " + chunks + " 段增量" : head;
+        return usage == null || usage.isBlank() ? withChunks : withChunks + " · " + usage;
     }
 
     private static String modelOf(Prompt prompt) {
@@ -133,14 +139,96 @@ public final class TracingChatModel implements ChatModel {
         return model == null || model.isBlank() ? "默认模型" : model;
     }
 
-    /** 入参摘要只留最后一条消息：完整上下文属于隐私红线，不进追踪。 */
+    /**
+     * 本次请求的全部消息（system 提示 + 历史 + 工具往返），按 {@code [i/N] 角色\n正文} 拼起来。
+     *
+     * <p>一期只留最后一条消息（当时按「隐私红线」处理）；按用户 2026-12-14 的要求改为记录完整
+     * 上下文——「输入了什么」不看 system/历史/工具结果根本答不清。文件仍只落在本机
+     * {@code ~/.codetui/desktop/trace}，随会话存档，不上传。
+     */
     private static String requestInput(Prompt prompt) {
         List<Message> instructions = prompt.getInstructions();
         if (instructions.isEmpty()) {
             return "";
         }
-        Message last = instructions.get(instructions.size() - 1);
-        return last.getMessageType() + "：" + last.getText();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < instructions.size(); i++) {
+            Message message = instructions.get(i);
+            if (i > 0) {
+                sb.append("\n\n");
+            }
+            sb.append('[').append(i + 1).append('/').append(instructions.size()).append("] ")
+                    .append(message.getMessageType());
+            String text = message.getText();
+            if (text != null && !text.isBlank()) {
+                sb.append('\n').append(text);
+            }
+            if (message instanceof AssistantMessage assistant && assistant.hasToolCalls()) {
+                for (AssistantMessage.ToolCall call : assistant.getToolCalls()) {
+                    sb.append("\n[tool_call] ").append(call.name()).append(' ').append(call.arguments());
+                }
+            } else if (message instanceof ToolResponseMessage toolResponse) {
+                for (ToolResponseMessage.ToolResponse response : toolResponse.getResponses()) {
+                    sb.append("\n[tool_response] ").append(response.name()).append(" → ")
+                            .append(response.responseData());
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 模型回复的正文；只回了 tool_calls（正文为空）时把调用名列出来——
+     * 那不是「没回复」，而是模型决定去调工具，不记下来这一轮模型请求看着像空的。
+     */
+    private static String replyText(ChatResponse response) {
+        if (response == null) {
+            return "";
+        }
+        List<Generation> results = response.getResults();
+        if (results == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Generation generation : results) {
+            if (generation == null || generation.getOutput() == null) {
+                continue;
+            }
+            AssistantMessage message = generation.getOutput();
+            String text = message.getText();
+            if (text != null) {
+                sb.append(text);
+            }
+            if (message.hasToolCalls()) {
+                for (AssistantMessage.ToolCall call : message.getToolCalls()) {
+                    if (!sb.isEmpty()) {
+                        sb.append('\n');
+                    }
+                    sb.append("[调用工具] ").append(call.name()).append(' ').append(call.arguments());
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 流式增量：逐块把文本接起来（chunk 的正文在 {@code results[].output.text}）。 */
+    private static void appendReplyText(StringBuilder reply, ChatResponse response) {
+        if (response == null) {
+            return;
+        }
+        List<Generation> results = response.getResults();
+        if (results == null) {
+            return;
+        }
+        for (Generation generation : results) {
+            if (generation == null || generation.getOutput() == null) {
+                continue;
+            }
+            String text = generation.getOutput().getText();
+            if (text != null) {
+                reply.append(text);
+            }
+        }
     }
 
     private static String usageSummary(ChatResponse response) {

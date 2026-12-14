@@ -6,9 +6,9 @@ package io.github.javaside.springai.codetui.agent.trace;
  * @param seq         回合内序号（从 1 开始，按发生顺序递增）
  * @param stage       阶段（中文标签见 {@link TraceStage}）
  * @param classMethod {@code 类#方法}——「程序内部到底调了谁」的答案
- * @param summary     给初学者看的一句话
- * @param input       入参摘要（已截断，见 {@link TraceText}）
- * @param output      输出摘要（已截断）
+ * @param summary     给初学者看的一句话（已截断到摘要档）
+ * @param input       入参内容（已截断到详情档，见 {@link TraceText}）
+ * @param output      输出内容（已截断到详情档）
  * @param startMillis 墙钟起点（用于显示与排序；毫秒足够，纳秒只用来算跨度）
  * @param durationNanos 真实跨度（{@code System.nanoTime} 差值），瞬时事件为 0
  * @param status      {@link #OK} / {@link #FAIL} / {@link #RUNNING}
@@ -32,7 +32,7 @@ public record TraceEvent(long seq, TraceStage stage, String classMethod, String 
                                   String input, String output, long startMillis, long durationNanos,
                                   String status) {
         return new TraceEvent(0, stage, classMethod, TraceText.truncate(summary),
-                TraceText.truncate(input), TraceText.truncate(output), startMillis, durationNanos,
+                TraceText.truncateDetail(input), TraceText.truncateDetail(output), startMillis, durationNanos,
                 status == null ? OK : status);
     }
 
@@ -50,7 +50,7 @@ public record TraceEvent(long seq, TraceStage stage, String classMethod, String 
     public static TraceEvent point(TraceStage stage, String classMethod, String summary,
                                    String input, String output, String status) {
         return new TraceEvent(0, stage, classMethod, TraceText.truncate(summary),
-                TraceText.truncate(input), TraceText.truncate(output), System.currentTimeMillis(),
+                TraceText.truncateDetail(input), TraceText.truncateDetail(output), System.currentTimeMillis(),
                 0L, status == null ? OK : status);
     }
 

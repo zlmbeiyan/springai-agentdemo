@@ -71,6 +71,20 @@ public class CodeTuiApplication {
     private static final String PERMISSION_MODE_FLAG = "--permission-mode";
 
     /**
+     * 回合序号：进程级唯一，跨装配（重连/换模型/换 Key）持续递增。
+     *
+     * <p>曾经在 assemble() 里 {@code new AtomicLong()}：额度用尽换 Key 重连后计数归零，
+     * 两条用户消息都拿到 turnId=1——追踪 JSONL 互相覆盖，气泡按钮点第二条被当成第一条而关闭。
+     * 计数是进程内标识，不需要跨重启持久化（重启后回放的历史消息不带 turnId、也不挂追踪按钮）。
+     */
+    private static final AtomicLong TURN_IDS = new AtomicLong();
+
+    /** 取下一个进程内回合 id（装配与测试共用；0 保留给「无回合」）。 */
+    public static long nextTurnId() {
+        return TURN_IDS.incrementAndGet();
+    }
+
+    /**
      * {@link #assemble} 的产物：调用方（TUI 的 main / headless 的 Runner）继续运行所需的句柄，
      * 外加 TUI 开场提示块要的两组会话事实（wantContinue/latestPresent）。
      * public：headless 包生产消费（非为测试放宽）。
@@ -161,7 +175,8 @@ public class CodeTuiApplication {
         }
 
         restoreLastModel(registry, root, notice);                 // 上次用的模型（~/.codetui/model.json）
-        AtomicLong activeTurnId = new AtomicLong();               // 回合计数器，仅 CodingAgent 消费，随装配内移
+        // 进程级共享：重连/换模型重新 assemble 时回合 id 继续递增，不回到 0（见 TURN_IDS 注释）
+        AtomicLong activeTurnId = TURN_IDS;
 
         // 权限引擎：整个进程<b>只有这一个</b>，三处装配点（AgentTools 装饰循环 / buildMemoryTools /
         // McpRegistry.decorate）共用它。必须建在 McpRegistry.init <b>之前</b>——MCP 工具在 init 里

@@ -22,7 +22,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 追踪的旁挂存档：{@code ~/.codetui/desktop/trace/<sessionId>/<turnId>.jsonl}。
+ * 追踪的旁挂存档：{@code ~/.codetui/desktop/trace/<sessionId>/<traceId>.jsonl}。
+ *
+ * <p>文件名是跨重启唯一的 traceId（{@link TraceIds}），不是进程内 turnId——后者重启归零，
+ * 新回合会覆盖旧档。早期版本按 turnId 命名的老档在 {@link #load(String)} 时迁移。
  *
  * <p>与 {@code ReasoningLog} 同构（按会话分目录、按回合分文件），原因也一样：
  * 会话 JSON 的格式被压缩/分支/外部化多条路径共用，为一个旁挂功能改它不划算。
@@ -47,7 +50,17 @@ public final class TraceStore {
 
     /** 保存一个回合；空回合不落盘（避免面板里出现一堆空条目）。 */
     public static void save(String sessionId, TurnTrace trace) {
-        if (sessionId == null || sessionId.isBlank() || trace == null || trace.isEmpty()) {
+        save(sessionId, trace, trace == null ? -1L : trace.turnId());
+    }
+
+    /**
+     * 用显式 {@code traceId} 命名存档（生产路径）。
+     *
+     * <p>不能用 {@code trace.turnId()}：那是进程内计数器，重启归零会让新回合覆盖旧文件。
+     * traceId 由 {@code TraceIds} 生成，跨重启唯一。
+     */
+    public static void save(String sessionId, TurnTrace trace, long traceId) {
+        if (sessionId == null || sessionId.isBlank() || trace == null || trace.isEmpty() || traceId < 0L) {
             return;
         }
         try {
@@ -57,7 +70,7 @@ public final class TraceStore {
             for (TraceEvent event : trace.events()) {
                 lines.add(toJson(event));
             }
-            Files.write(dir.resolve(trace.turnId() + ".jsonl"), lines, StandardCharsets.UTF_8);
+            Files.write(dir.resolve(traceId + ".jsonl"), lines, StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException e) {
             // 存档失败只是「下次打开面板看不到这一回合」，绝不能影响对话本身
             log.warn("追踪存档失败（{}）", e.toString());
@@ -74,10 +87,12 @@ public final class TraceStore {
         if (!Files.isDirectory(dir)) {
             return traces;
         }
+        migrateLegacy(dir);
         try (Stream<Path> files = Files.list(dir)) {
             List<Path> ordered = files
                     .filter(Files::isRegularFile)
                     .filter(TraceStore::isTurnFile)
+                    .filter(TraceStore::isTraceIdNamed)
                     .sorted(Comparator.comparingLong(TraceStore::turnOf))
                     .toList();
             for (Path file : ordered) {
@@ -90,6 +105,47 @@ public final class TraceStore {
             log.warn("追踪读取失败（{}）", e.toString());
         }
         return traces;
+    }
+
+    /**
+     * 该回合用户原话（{@code INPUT} 事件的入参）；没有则空串。
+     *
+     * <p>回放时要判断「哪条历史消息对应哪份存档」，而存档里没有消息 id——这条原文是唯一可用的
+     * 身份线索（见 {@code HistoryReplay.pairTraceIds}）。
+     */
+    public static String userText(TurnTrace trace) {
+        if (trace == null) {
+            return "";
+        }
+        for (TraceEvent event : trace.events()) {
+            if (event.stage() == TraceStage.INPUT) {
+                return event.input() == null ? "" : event.input();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 只读回 turnId 最大的一个回合（输入旁「追踪」按钮只看当前一轮）。
+     *
+     * <p>复用 {@link #load(String)} 而不是另写目录扫描：单会话回合数有限，
+     * 而两条读取路径一旦各自过滤/排序，坏行处理与文件命名规则迟早漂移。
+     */
+    public static java.util.Optional<TurnTrace> loadLatest(String sessionId) {
+        List<TurnTrace> all = load(sessionId);
+        return all.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(all.get(all.size() - 1));
+    }
+
+    /**
+     * 只读指定回合（用户气泡旁的追踪按钮按 turnId 取）。
+     *
+     * <p>复用 {@link #load(String)} 而非直接读 {@code <turnId>.jsonl}：坏行隔离与文件命名
+     * 规则只在一处维护，避免两条读取路径日后漂移。
+     */
+    public static java.util.Optional<TurnTrace> loadTurn(String sessionId, long turnId) {
+        return load(sessionId).stream()
+                .filter(trace -> trace.turnId() == turnId)
+                .findFirst();
     }
 
     private static TurnTrace readTurn(Path file) {
@@ -191,6 +247,65 @@ public final class TraceStore {
 
     private static boolean isTurnFile(Path file) {
         return TURN_FILE.matcher(file.getFileName().toString()).matches();
+    }
+
+    /** 文件名是不是 traceId（而不是早期版本的进程内 turnId）。 */
+    private static boolean isTraceIdNamed(Path file) {
+        return TraceIds.isTraceId(turnOf(file));
+    }
+
+    /**
+     * 把早期版本的存档（按进程内 turnId 命名：{@code 1.jsonl}、{@code 2.jsonl}）迁移成 traceId 命名。
+     *
+     * <p><b>为什么必须迁</b>：那种名字有两个硬伤。一是重启后新回合的 turnId 又从 1 开始，
+     * 会直接覆盖旧存档；二是它与 traceId 的键空间重叠——桌面端无法区分「气泡上这个号是本回合的
+     * 实时号还是历史存档号」，回放配对与实时换号都会互相踩。
+     *
+     * <p>新号取该回合首个事件的时间戳编码（与 {@link TraceIds} 同一套语义），文件内容原样复制，
+     * JSONL 格式不变。迁移失败（读不出时间戳、磁盘只读）就保留原文件并跳过：这类存档此后不参与
+     * 展示，但绝不删用户数据。
+     */
+    private static void migrateLegacy(Path dir) {
+        List<Path> legacy;
+        try (Stream<Path> files = Files.list(dir)) {
+            legacy = files.filter(Files::isRegularFile)
+                    .filter(TraceStore::isTurnFile)
+                    .filter(file -> !isTraceIdNamed(file))
+                    .toList();
+        } catch (IOException | RuntimeException e) {
+            log.warn("追踪存档目录读取失败（{}）", e.toString());
+            return;
+        }
+        for (Path file : legacy) {
+            migrateOne(dir, file);
+        }
+    }
+
+    private static void migrateOne(Path dir, Path file) {
+        try {
+            TurnTrace trace = readTurn(file);
+            long base = trace == null ? 0L : trace.events().stream()
+                    .mapToLong(TraceEvent::startMillis)
+                    .filter(ms -> ms > 0L)
+                    .min()
+                    .orElse(0L);
+            if (base <= 0L) {
+                log.warn("旧追踪存档没有可用的时间戳，跳过迁移：{}", file.getFileName());
+                return;
+            }
+            Path target = dir.resolve(base * 1000L + ".jsonl");
+            for (int bump = 1; Files.exists(target); bump++) {
+                if (Files.mismatch(file, target) == -1L) {
+                    Files.deleteIfExists(file);      // 上次已写好新名，只是旧文件没删掉
+                    return;
+                }
+                target = dir.resolve(base * 1000L + bump + ".jsonl");   // 同一毫秒的多轮
+            }
+            Files.copy(file, target);
+            Files.deleteIfExists(file);
+        } catch (IOException | RuntimeException e) {
+            log.warn("旧追踪存档迁移失败（{}）", e.toString());
+        }
     }
 
     private static long turnOf(Path file) {

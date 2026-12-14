@@ -10,8 +10,10 @@ import io.github.javaside.springai.codetui.desktop.view.ModalCoordinator;
 import io.github.javaside.springai.codetui.desktop.view.ModelPicker;
 import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
 import io.github.javaside.springai.codetui.desktop.view.TracePanel;
+import io.github.javaside.springai.codetui.desktop.trace.TraceIds;
 import io.github.javaside.springai.codetui.desktop.trace.TraceStore;
 import io.github.javaside.springai.codetui.agent.state.ConversationState;
+import io.github.javaside.springai.codetui.agent.state.ReplayTurn;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.stage.Window;
@@ -78,6 +80,15 @@ public final class DesktopController {
     private Consumer<String> onSessionChanged = id -> { };
     /** 右侧追踪面板；未接入时为 null（冒烟与早期启动路径都可能还没建）。 */
     private TracePanel tracePanel;
+    /** 点用户气泡追踪按钮时显示面板（显隐逻辑在 Launcher，这里只触发）。 */
+    private Runnable onOpenTrace = () -> { };
+    /** 本回合的追踪存档 ID（跨重启唯一，由 submitNow 生成；-1 表示还没开始回合）。 */
+    private long currentTraceId = -1L;
+    /** 关闭面板：面板 ✕ 或再点同一条消息时触发（清高亮 + 隐藏）。 */
+    private Runnable onCloseTrace = () -> { };
+    /** 显隐决策：点同一条关掉、点另一条切换，纯状态机可单测。 */
+    private final io.github.javaside.springai.codetui.desktop.view.TraceToggle traceToggle =
+            new io.github.javaside.springai.codetui.desktop.view.TraceToggle();
     private boolean wasIdle = true;
     private boolean lastBusy;
     /** 状态行节流计数：无脏位时每 10 帧刷一次（配额倒计时/后台任务数需要周期性更新）。 */
@@ -213,10 +224,13 @@ public final class DesktopController {
 
     /**
      * 恢复历史：与 {@code CodeTuiApplication.main} 的 -c 分支同一套口径
-     * （goal 快照 {@code restoreFrom} 后交给 {@code replayHistory} 三参重载）。
+     * （goal 快照 {@code restoreFrom} 后交给 {@code replayHistory}）。
      *
      * <p>新会话没有历史文件，{@code getMessages} 返回空表，直接跳过——不能凭空打出
      * 「已恢复会话（0 轮对话）」的头尾两行。
+     *
+     * <p>顺带把该会话已有的追踪存档号按时间顺序交给回放：重启前存下的那些回合，
+     * 历史气泡同样要能点开追踪。号不够配的行宁可不挂按钮（见 {@code HistoryReplay}）。
      */
     private void replayIfResumed(CodeTuiApplication.Assembled result) {
         String sessionId = currentSessionId;
@@ -237,7 +251,12 @@ public final class DesktopController {
         GoalStateSnapshot restored = (goalManager != null && goalManager.restoreFrom(sessionId))
                 ? goalManager.snapshot()
                 : null;
-        state.replayHistory(history, "已恢复会话", restored);
+        // 存档读回来的 TurnTrace.turnId() 就是文件名里的 traceId——正好是气泡要带的那套键。
+        // 带上该轮用户原话交给核心配对：消息比存档多（追踪上线前的老回合）时，按序硬配会串号。
+        List<ReplayTurn> turns = TraceStore.load(sessionId).stream()
+                .map(t -> new ReplayTurn(t.turnId(), TraceStore.userText(t)))
+                .toList();
+        state.replayHistory(history, "已恢复会话", restored, turns);
         // 思考过程不在会话消息里（核心落盘时丢弃 metadata / reasoning），
         // 由桌面端旁挂存档补回来；轮数对不上时 ReasoningLog.inject 会整批放弃。
         pendingHistoryReasoning = ReasoningLog.load(root, sessionId);
@@ -273,9 +292,12 @@ public final class DesktopController {
         conversation.clear();
         modal.reset();                 // 旧会话的卡片登记一并丢掉，别让迟到的点击答到新会话上
         onSessionChanged.accept(sessionId);
+        traceToggle.close();
+        conversation.setActiveTrace(-1L);
+        currentTraceId = -1L;          // 旧会话的存档号不能带到新会话的气泡上
         if (tracePanel != null) {
-            // 追踪是旁挂文件：换会话立刻从磁盘重载，不依赖新装配完成（读不到就是空面板）
-            tracePanel.setTurns(TraceStore.load(sessionId));
+            // 换会话：清掉上一会话的追踪与高亮，避免旧回合内容留在面板里
+            tracePanel.show(null);
         }
 
         Path workspace = root;
@@ -290,13 +312,59 @@ public final class DesktopController {
         this.onSessionChanged = listener == null ? id -> { } : listener;
     }
 
-    /** 接入右侧追踪面板：回合结束时推送快照，换会话时重载历史。 */
+    /** 接入右侧追踪面板：回合结束时推送当前回合快照，换会话时清空。 */
     public void setTracePanel(TracePanel panel) {
         this.tracePanel = panel;
     }
 
     public String currentSessionId() {
         return currentSessionId;
+    }
+
+    /** 用户气泡追踪按钮触发面板显示；显隐逻辑（managed/visible）在 Launcher。 */
+    public void setOnOpenTrace(Runnable onOpenTrace) {
+        this.onOpenTrace = onOpenTrace == null ? () -> { } : onOpenTrace;
+    }
+
+    public void setOnCloseTrace(Runnable onCloseTrace) {
+        this.onCloseTrace = onCloseTrace == null ? () -> { } : onCloseTrace;
+    }
+
+    /** 面板右上角 ✕：关掉面板并取消气泡高亮。 */
+    public void closeTrace() {
+        traceToggle.close();
+        conversation.setActiveTrace(-1L);
+        onCloseTrace.run();
+    }
+
+    /**
+     * 点用户气泡 ⏱：同一条再点关掉，点另一条切换过去。
+     *
+     * <p>{@code traceId} 从 {@code data-turn-id} 来（不是核心的进程内 turnId，见 {@link TraceRetag}）；
+     * 追踪存档优先，回合进行中还没落盘时用内存快照兜底。
+     */
+    public void showTraceForTurn(long traceId) {
+        if (tracePanel == null || traceId < 0L) {
+            return;
+        }
+        if (traceToggle.click(traceId) == io.github.javaside.springai.codetui.desktop.view.TraceToggle.Decision.CLOSE) {
+            closeTrace();
+            return;
+        }
+        var trace = TraceStore.loadTurn(currentSessionId, traceId).orElse(null);
+        if (trace == null && traceId == currentTraceId) {
+            // 本回合还在跑：存档要到回合结束才写，先拿内存里那份顶上
+            CodeTuiApplication.Assembled current = assembled;
+            if (current != null) {
+                var snapshot = current.trace().snapshot();
+                if (!snapshot.isEmpty()) {
+                    trace = snapshot;
+                }
+            }
+        }
+        onOpenTrace.run();
+        tracePanel.show(trace);
+        conversation.setActiveTrace(traceId);
     }
 
     /** 装配是否完成（冒烟用）。 */
@@ -481,6 +549,8 @@ public final class DesktopController {
         // 新回合开始：上一次重放没消费掉的思考注入到此作废——拿它往新回合的输出里插，
         // 只会把旧会话的思考挂到新问题上（inject 只校验轮数，校验不出内容归属）
         pendingHistoryReasoning = null;
+        // 追踪存档用跨重启唯一的 traceId（不是进程内 turnId）：重启后不复用旧号，历史存档不被覆盖。
+        currentTraceId = TraceIds.next();
         turnStartedNanos = System.nanoTime();
         turnStartedAt = java.time.Instant.now();
         usageAtTurnStart = a.usage().snapshot();
@@ -502,6 +572,7 @@ public final class DesktopController {
                 lines = ReasoningLog.inject(lines, pendingHistoryReasoning);
                 pendingHistoryReasoning = null;
             }
+            lines = retagUserLinesWithTraceId(lines);
             conversation.appendAll(lines);
             String streaming = state.streaming();
             if (!streaming.isEmpty()) {
@@ -538,9 +609,14 @@ public final class DesktopController {
                 ReasoningLog.save(root, currentSessionId, state.reasoning());
                 if (current != null) {
                     var trace = current.trace().snapshot();
-                    TraceStore.save(currentSessionId, trace);
-                    if (tracePanel != null) {
-                        tracePanel.offer(trace);
+                    // 存档按 traceId 命名（不是 trace.turnId()）：后者进程内递增、重启归零，
+                    // 用它命名会让重启后的第一轮覆盖上一轮的存档。
+                    TraceStore.save(currentSessionId, trace, currentTraceId);
+                    // 只刷新面板正在看的那一轮：用户若点了历史回合，别让新回合结束把它顶掉。
+                    // 面板关着时不塞内容——下次点按钮会从磁盘读到完整存档。
+                    if (tracePanel != null && traceToggle.isOpen()
+                            && traceToggle.shownTurnId() == currentTraceId) {
+                        tracePanel.show(trace);
                     }
                 }
             }
@@ -587,6 +663,21 @@ public final class DesktopController {
         // 工具线程与 UI 都难以对齐。
         modal.poll();
 
+        // 用户气泡旁的追踪按钮：JS 只压 traceId（气泡的 data-turn-id），这里每帧取走并显示对应回合的追踪。
+        String traceActions = conversation.takeTraceActions();
+        if (!traceActions.isBlank()) {
+            for (String line : traceActions.split("\\R")) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                try {
+                    showTraceForTurn(Long.parseLong(line.strip()));
+                } catch (NumberFormatException e) {
+                    log.warn("忽略非法的追踪按钮 turnId：{}", line);
+                }
+            }
+        }
+
         ConversationState.Queued next = QueueDrain.nextIfReady(state);
         if (next != null) {
             try {
@@ -595,6 +686,54 @@ public final class DesktopController {
                 log.warn("排队消息提交失败（{}）", e.toString());
                 state.pushInfo("排队消息提交失败：" + e.getMessage());
             }
+        }
+    }
+
+    /** 每帧 drain 之后、写屏之前调用：把本回合用户行的键换成 traceId（判据见 {@link TraceRetag}）。 */
+    private List<ConversationState.OutputLine> retagUserLinesWithTraceId(List<ConversationState.OutputLine> lines) {
+        return TraceRetag.apply(lines, currentTraceId);
+    }
+
+    /**
+     * 用户行换号：把本回合用户行上的进程内 turnId 换成本回合的 traceId。
+     *
+     * <p><b>为什么必须换</b>：气泡的 {@code data-turn-id} 就是点按钮时去磁盘取存档的键，
+     * 而存档按 traceId 命名。核心填的是 {@code CodingAgent.activeTurnId}（进程内计数器，
+     * 重启归零），拿它当键会在重启后指到别的回合的存档上。
+     *
+     * <p><b>判据是「号是不是 traceId」，不是「号在不在某个集合里」</b>：{@code TraceStore} 把老档
+     * 也迁移成 traceId 命名，所以「大号 ⇒ 回放行、小号 ⇒ 本回合」是键空间的不变量。曾经用过
+     * 「本次回放用过的号集合」，但集合一旦没填上（装配失败、换会话的时序），整批历史行就会被
+     * 改写成当前回合的号——用户实测：4 条相同的消息，点哪条都显示同一轮。
+     *
+     * <p><b>为什么不改核心</b>：{@code OutputLine.turnId} 还有迟到事件过滤等用途，核心的 turnId
+     * 语义不动；换号只是桌面端把「同一个回合」翻译成自己那套键。
+     */
+    static final class TraceRetag {
+
+        private TraceRetag() {
+        }
+
+        /** 只在需要改写时复制列表；没有可改的行就返回原列表（每帧都会走这里，别白复制）。 */
+        static List<ConversationState.OutputLine> apply(List<ConversationState.OutputLine> lines, long traceId) {
+            if (lines == null || lines.isEmpty() || traceId < 0L) {
+                return lines;
+            }
+            List<ConversationState.OutputLine> out = null;
+            for (int i = 0; i < lines.size(); i++) {
+                ConversationState.OutputLine line = lines.get(i);
+                if (line.kind() != ConversationState.OutputLine.Kind.USER || line.turnId() < 0L) {
+                    continue;                     // 只有用户行挂追踪按钮，其余行本来就没有回合归属
+                }
+                if (TraceIds.isTraceId(line.turnId())) {
+                    continue;                     // 回放行：已经是存档键
+                }
+                if (out == null) {
+                    out = new java.util.ArrayList<>(lines);
+                }
+                out.set(i, line.withTurnId(traceId));
+            }
+            return out == null ? lines : out;
         }
     }
 

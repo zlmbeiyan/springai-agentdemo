@@ -392,19 +392,86 @@
 /* ---------- 执行追踪面板 ---------- */
 
 .trace-panel {
-    -fx-background-color: #fbfbfc;
-    -fx-border-color: transparent transparent transparent #f0f1f3;
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent transparent #e9ebef;
+    -fx-border-width: 0 0 0 1;
 }
+
+.trace-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d2939;
+}
+
+.trace-close {
+    -fx-background-color: transparent;
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 13px;
+    -fx-padding: 2 6 2 6;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+.trace-close:hover { -fx-background-color: #f2f4f7; -fx-text-fill: #344054; }
+
+.trace-summary {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 11px;
+    -fx-padding: 3 0 0 0;
+}
+.trace-summary-filled {
+    -fx-background-color: #f5f7ff;
+    -fx-background-radius: 6;
+    -fx-text-fill: #3538cd;
+    -fx-padding: 6 9 6 9;
+    -fx-font-size: 11px;
+}
+
+.trace-empty {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 12px;
+    -fx-padding: 40 16 40 16;
+}
+
+.trace-scroll {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.trace-scroll > .viewport { -fx-background-color: transparent; }
 
 .trace-card {
     -fx-background-color: #ffffff;
     -fx-background-radius: 8;
-    -fx-padding: 7 9 7 9;
-    -fx-border-color: #f0f1f3;
+    -fx-padding: 8 10 8 10;
+    -fx-border-color: #eef0f3;
+    -fx-border-width: 1;
     -fx-border-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.03), 4, 0, 0, 1);
 }
+.trace-stage-model   { -fx-border-left: #7f56d9 3; }
+.trace-stage-tool    { -fx-border-left: #2e90fa 3; }
+.trace-stage-output  { -fx-border-left: #12b76a 3; }
+.trace-stage-error   { -fx-border-left: #f04438 3; }
+.trace-stage-other   { -fx-border-left: #d0d5dd 3; }
 
 .trace-detail {
     -fx-text-fill: #667085;
     -fx-font-size: 11px;
+    -fx-padding: 2 0 0 0;
+}
+
+.trace-card-summary {
+    -fx-text-fill: #344054;
+    -fx-font-size: 12px;
+    -fx-padding: 2 0 0 0;
+}
+
+/* 可展开的卡片：整卡可点，悬停给一点反馈，提示行就是展开/收起的把手 */
+.trace-card-expandable { -fx-cursor: hand; }
+.trace-card-expandable:hover { -fx-background-color: #fafbfc; }
+
+.trace-hint {
+    -fx-text-fill: #3538cd;
+    -fx-font-size: 11px;
+    -fx-padding: 3 0 0 0;
 }

@@ -17,7 +17,6 @@ public final class TopBar extends HBox {
 
     private final Label title = new Label("新会话");
     private final Button settings = new Button("⚙ 设置");
-    private final Button trace = new Button("⏱ 追踪");
 
     public TopBar() {
         getStyleClass().add("topbar");
@@ -29,13 +28,13 @@ public final class TopBar extends HBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         settings.getStyleClass().add("ghost-button");
-        trace.getStyleClass().add("ghost-button");
 
         Button collapse = new Button("◧");
         collapse.getStyleClass().add("ghost-button");
         collapse.setDisable(true);
 
-        getChildren().addAll(title, spacer, trace, settings, collapse);
+        // 追踪入口在输入区旁的 ⏱ 按钮（与当前回合上下文在一起），不占顶栏位置
+        getChildren().addAll(title, spacer, settings, collapse);
     }
 
     public void setTitle(String text) {
@@ -54,12 +53,4 @@ public final class TopBar extends HBox {
         });
     }
 
-    /** 「追踪」开关：显隐由调用方决定（面板挂在 BorderPane 右侧）。 */
-    public void setOnTrace(Runnable onTrace) {
-        trace.setOnAction(event -> {
-            if (onTrace != null) {
-                onTrace.run();
-            }
-        });
-    }
 }

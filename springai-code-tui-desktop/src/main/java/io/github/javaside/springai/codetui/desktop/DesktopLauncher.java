@@ -8,7 +8,6 @@ import io.github.javaside.springai.codetui.desktop.view.SessionSidebar;
 import io.github.javaside.springai.codetui.desktop.view.StatusBarPane;
 import io.github.javaside.springai.codetui.desktop.view.TopBar;
 import io.github.javaside.springai.codetui.desktop.view.TracePanel;
-import io.github.javaside.springai.codetui.desktop.trace.TraceStore;
 import io.github.javaside.springai.codetui.agent.state.ConversationState;
 import io.github.javaside.springai.codetui.agent.state.ConversationState.OutputLine;
 import javafx.animation.PauseTransition;
@@ -70,20 +69,24 @@ public final class DesktopLauncher extends Application {
         this.composer = composer;
         topBar.setOnSettings(this::openSettings);
 
-        // 右侧追踪面板：默认隐藏且不占位（managed=false），点顶栏「⏱ 追踪」才滑出。
-        // 打开时先读盘——用户可能刚启动就看历史会话的追踪。
+        // 右侧追踪面板：默认隐藏且不占位（managed=false），点用户气泡旁的 ⏱ 才滑出。
+        // 显示哪一轮由气泡的 turnId 决定，显隐由这里控制。
         TracePanel tracePanel = new TracePanel();
         tracePanel.setVisible(false);
         tracePanel.setManaged(false);
         controller.setTracePanel(tracePanel);
-        topBar.setOnTrace(() -> {
-            boolean show = !tracePanel.isVisible();
-            tracePanel.setVisible(show);
-            tracePanel.setManaged(show);
-            if (show) {
-                tracePanel.setTurns(TraceStore.load(controller.currentSessionId()));
+        controller.setOnOpenTrace(() -> {
+            if (!tracePanel.isVisible()) {
+                tracePanel.setVisible(true);
+                tracePanel.setManaged(true);
             }
         });
+        Runnable hideTrace = () -> {
+            tracePanel.setVisible(false);
+            tracePanel.setManaged(false);
+        };
+        controller.setOnCloseTrace(hideTrace);
+        tracePanel.setOnClose(controller::closeTrace);
 
         sidebar.setOnNewSession(() -> {
             topBar.setTitle("新会话");
@@ -163,7 +166,8 @@ public final class DesktopLauncher extends Application {
                         + " 工具行文案=" + conversation.toolLineTexts()
                         + " 工具行详情=" + conversation.toolDetailProbe()
                         + " 孤立结果=" + conversation.orphanToolResults()
-                        + " 追踪事件数=" + controller.traceEventCount());
+                        + " 追踪事件数=" + controller.traceEventCount()
+                        + " 追踪按钮=" + conversation.traceButtons());
                 controller.shutdown();
                 Platform.exit();
             });

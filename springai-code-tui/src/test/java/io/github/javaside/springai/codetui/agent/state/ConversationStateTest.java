@@ -202,6 +202,44 @@ class ConversationStateTest {
         assertEquals(List.of("a", "b"), state.todoSnapshot(), "todo 进固定面板而非 scrollback");
     }
 
+    /** 用户行透传 turnId：气泡旁的追踪按钮据此定位是哪一轮（其余行 -1）。 */
+    @Test
+    void userLineCarriesTurnId() {
+        ConversationState state = new ConversationState();
+        state.onTurnStarted(7L);
+        state.onUserMessage(7L, "介绍下自己");
+
+        List<OutputLine> lines = state.drainPending();
+        OutputLine user = lines.stream().filter(l -> l.kind() == OutputLine.Kind.USER).findFirst().orElseThrow();
+        assertEquals(7L, user.turnId(), "用户行的 turnId 必须透传，气泡追踪按钮靠它定位回合");
+        assertTrue(lines.stream().filter(l -> l.kind() != OutputLine.Kind.USER)
+                .allMatch(l -> l.turnId() == -1L), "非用户行不带回合归属");
+        assertEquals(-1L, new OutputLine("x", OutputLine.Kind.INFO).turnId(), "旧构造器不传 turnId 时填 -1");
+    }
+
+    /** 回放按真实回合顺序赋 traceId：插话行不占号，两条真实用户行拿到各自的号。 */
+    @Test
+    void replayAssignsTraceIdsByRealUserTurn() {
+        ConversationState state = new ConversationState();
+        List<Message> history = List.of(
+                new UserMessage("第一问"),
+                new AssistantMessage("答一"),
+                new UserMessage(io.github.javaside.springai.codetui.agent.interjection.InterjectionText
+                        .wrap("中途插话")),
+                new UserMessage("第二问"),
+                new AssistantMessage("答二"));
+
+        state.replayHistory(history, "已恢复会话", null,
+                List.of(new ReplayTurn(101L, "第一问"), new ReplayTurn(102L, "第二问")));
+
+        List<OutputLine> users = state.drainPending().stream()
+                .filter(l -> l.kind() == OutputLine.Kind.USER).toList();
+        assertEquals(3, users.size(), "插话也是 USER 行，共 3 条");
+        assertEquals(101L, users.get(0).turnId(), "第一条真实用户行拿第一个 traceId");
+        assertEquals(-1L, users.get(1).turnId(), "插话不产生新回合，不挂追踪");
+        assertEquals(102L, users.get(2).turnId(), "第二条真实用户行拿第二个 traceId");
+    }
+
     /** 流式按真实换行下沉：遇到 \n 的完整逻辑行下沉 scrollback，只留最后未换行残行。 */
     @Test
     void takeCompleteStreamingLines_splitsOnNewline_keepsPartial() {

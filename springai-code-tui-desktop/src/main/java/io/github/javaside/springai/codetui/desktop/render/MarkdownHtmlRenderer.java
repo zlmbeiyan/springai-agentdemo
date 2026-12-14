@@ -53,6 +53,11 @@ public final class MarkdownHtmlRenderer {
         if (line == null) {
             return "";
         }
+        // USER 行要带 turnId（气泡旁追踪按钮定位回合）；其他 kind 无需它，走通用路径。
+        if (line.kind() == OutputLine.Kind.USER && line.turnId() >= 0L) {
+            return "<div class=\"msg user\" data-turn-id=\"" + line.turnId() + "\">"
+                    + escape(line.text()) + "</div>";
+        }
         return toHtml(line.text(), line.kind(), line.toolName(), line.raw());
     }
 

@@ -77,8 +77,9 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      * @param toolName 仅 {@code TOOL_START}：工具名（供 UI 判断是否渲染 diff）；其余为 null
      * @param raw      仅 {@code TOOL_START}：未截断的原始 JSON 入参（UI 取目标字段；写文件工具另供
      *                 {@link DiffRenderer} 渲染 diff）；其余为 null
+     * @param turnId   仅 {@code USER}：该消息所属回合（桌面端在气泡旁挂追踪按钮）；其余为 -1
      */
-    public record OutputLine(String text, Kind kind, String toolName, String raw) {
+    public record OutputLine(String text, Kind kind, String toolName, String raw, long turnId) {
         /**
          * 输出行类型。
          *
@@ -88,9 +89,19 @@ public final class ConversationState implements AgentListener, UiChangeSource {
         public enum Kind { USER, ASSISTANT, TOOL_START, TOOL_OK, TOOL_FAIL, TODO, ERROR, INFO,
                            SUBAGENT_START, SUBAGENT_TOOL, SUBAGENT_END, DIFF, THINKING }
 
-        /** 普通行（无工具元数据）。 */
+        /** 普通行（无工具元数据、无回合归属）。 */
         public OutputLine(String text, Kind kind) {
-            this(text, kind, null, null);
+            this(text, kind, null, null, -1L);
+        }
+
+        /** 带工具元数据的行（无回合归属）。 */
+        public OutputLine(String text, Kind kind, String toolName, String raw) {
+            this(text, kind, toolName, raw, -1L);
+        }
+
+        /** 复制一行并挂上回合/追踪 id（回放时按真实回合补 traceId）。 */
+        public OutputLine withTurnId(long newTurnId) {
+            return new OutputLine(text, kind, toolName, raw, newTurnId);
         }
     }
 
@@ -359,7 +370,22 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      * 其余情形（无快照 / 终态）正文为空仍什么都不打——每次 {@code -c} 打开空会话不该凭空多出头尾两行。
      */
     public void replayHistory(List<Message> messages, String header, GoalStateSnapshot restoredGoal) {
-        List<OutputLine> body = HistoryReplay.toReplayLines(messages);
+        replayHistory(messages, header, restoredGoal, List.of());
+    }
+
+    /**
+     * 回放历史，并把追踪存档配对到用户行上（桌面端重启后历史消息也能点开追踪）。
+     *
+     * <p>配对不是「第 N 条消息 ↔ 第 N 份存档」：追踪存档只覆盖开启追踪之后的回合，老会话里
+     * 消息比存档多，硬配会让每条气泡都指向别人的存档（用户实测：4 条相同的消息点开是同一轮）。
+     * 具体规则见 {@link HistoryReplay#pairTraceIds}——右对齐 + 用户原文相符，配不上就不挂按钮。
+     *
+     * @param traces 该会话的追踪存档（键 + 该轮用户原话），按时间升序；为空则不挂按钮
+     */
+    public void replayHistory(List<Message> messages, String header, GoalStateSnapshot restoredGoal,
+                              List<ReplayTurn> traces) {
+        List<Long> traceIdsByTurn = HistoryReplay.pairTraceIds(messages, traces == null ? List.of() : traces);
+        List<OutputLine> body = HistoryReplay.toReplayLines(messages, traceIdsByTurn);
         boolean restoredHint = restoredGoal != null && restoredGoal.phase() == GoalPhase.PAUSED
                 && restoredGoal.pauseReason() == PauseReason.RESTORED;
         if (body.isEmpty() && !restoredHint) return;
@@ -769,7 +795,8 @@ public final class ConversationState implements AgentListener, UiChangeSource {
             pending.add(new OutputLine("", OutputLine.Kind.ASSISTANT));   // 回合间留白，分隔更清晰
             // 回显折叠：发给模型的可能是展开后的全文（粘贴 [TEXTn] 在提交时还原），照登会
             // 把几千行日志从输入框挪到 scrollback 继续刷屏。HistoryReplay 用户块同规则。
-            pending.add(new OutputLine("› " + foldUserEcho(text), OutputLine.Kind.USER));   // 保留 › 提示符，去掉「你」
+            // 带 turnId：桌面端据此在气泡旁挂追踪按钮（其余行构造器默认 -1）
+            pending.add(new OutputLine("› " + foldUserEcho(text), OutputLine.Kind.USER, null, null, turnId));   // 保留 › 提示符，去掉「你」
             change = changed(UiDirty.OUTPUT | UiDirty.VIEW);
         }
         publish(change);

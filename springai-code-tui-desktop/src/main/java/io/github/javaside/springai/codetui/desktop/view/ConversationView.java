@@ -194,6 +194,47 @@ public final class ConversationView {
         }
     }
 
+    /**
+     * 取走用户气泡追踪按钮的点击（一行一个 turnId，页面未就绪返回空串）。
+     *
+     * <p>与 {@link #takeModalActions()} 同一纪律：JS 只压队列，Java 每帧拉取；
+     * 取数失败只 WARN，绝不打断 AnimationTimer。
+     */
+    public String takeTraceActions() {
+        if (!pageLoaded) {
+            return "";
+        }
+        try {
+            Object raw = engine.executeScript(
+                    "window.__traceActions.splice(0, window.__traceActions.length).join('\\n')");
+            return raw instanceof String text ? text : "";
+        } catch (RuntimeException e) {
+            log.warn("读取追踪按钮动作失败（{}）", e.toString());
+            return "";
+        }
+    }
+
+    /** 高亮当前正在显示追踪的用户气泡；turnId < 0 表示取消高亮（面板关闭）。 */
+    public void setActiveTrace(long turnId) {
+        if (!pageLoaded) {
+            return;
+        }
+        try {
+            engine.executeScript("window.__setActiveTrace(" + (turnId < 0 ? "null" : turnId) + ")");
+        } catch (RuntimeException e) {
+            log.warn("同步追踪按钮高亮失败（{}）", e.toString());
+        }
+    }
+
+    /** 用户气泡追踪按钮的数量（冒烟用，-1 表示页面未就绪）。 */
+    public int traceButtons() {
+        if (!pageLoaded) {
+            return -1;
+        }
+        Object count = engine.executeScript("document.querySelectorAll('.trace-open').length");
+        return count instanceof Number number ? number.intValue() : -1;
+    }
+
     /** 换会话/清屏。 */
     public void clear() {
         pending.clear();

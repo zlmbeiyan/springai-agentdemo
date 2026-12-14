@@ -142,6 +142,17 @@ class MarkdownHtmlRendererTest {
     }
 
     @Test
+    void userMessageExposesTurnIdForTraceButton() {
+        OutputLine withTurn = new OutputLine("› 你好", OutputLine.Kind.USER, null, null, 7L);
+        String html = MarkdownHtmlRenderer.toHtml(withTurn);
+        assertTrue(html.contains("data-turn-id=\"7\""), "实时用户行要带 turnId 供气泡旁追踪按钮定位：" + html);
+        assertTrue(html.contains("class=\"msg user\""), html);
+
+        String historic = render("› 历史", OutputLine.Kind.USER);   // 回放：turnId=-1
+        assertFalse(historic.contains("data-turn-id"), "历史回放没有可靠 turnId，不能挂追踪按钮：" + historic);
+    }
+
+    @Test
     void failedToolGetsFailClassAndKeepsToolName() {
         OutputLine line = new OutputLine("bash: command not found", OutputLine.Kind.TOOL_FAIL, "Bash", "{}");
         String html = MarkdownHtmlRenderer.toHtml(line);

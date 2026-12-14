@@ -33,10 +33,25 @@ final class HistoryReplay {
 
     /** 历史消息 → 回放行（不含头尾提示，由调用方补）。null/空返回空列表。 */
     static List<OutputLine> toReplayLines(List<Message> messages) {
+        return toReplayLines(messages, List.of());
+    }
+
+    /**
+     * 同上，但按「真实回合」位置给用户行补 traceId（桌面端追踪按钮用）。
+     *
+     * <p>只给真实用户回合配号：插话（{@link InterjectionText#OPEN} 包裹）与 goal 合成消息
+     * 不占号——它们不产生新的追踪存档，配了会指向错的回合。
+     *
+     * <p><b>列表是按位对齐的</b>：第 i 个真实回合取 {@code traceIdsByTurn.get(i)}，取到 -1
+     * 表示「这轮没有可用存档」，气泡不挂按钮。按位而不是「取到一个才前进」，是因为位置本身就是
+     * 回合序号——错一位就会让每条气泡都指向别人的存档（用户实测：4 条相同的消息点开是同一轮）。
+     */
+    static List<OutputLine> toReplayLines(List<Message> messages, List<Long> traceIdsByTurn) {
         List<OutputLine> out = new ArrayList<>();
         if (messages == null) {
             return out;
         }
+        int traceCursor = 0;
         for (Message m : messages) {
             switch (m.getMessageType()) {
                 case USER -> {
@@ -63,8 +78,15 @@ final class HistoryReplay {
                     // 单行 OutputLine 即可——userBlock 自身按 \n 拆行、软折（与实时同路径）。
                     // 超长用户块与实时 onUserMessage 同规则折叠（foldUserEcho）：重开会话回放
                     // 照登全文的话，粘贴折叠只是把刷屏从当时挪到了重开之后。
+                    // 插话不占回合号；真实回合按顺序取下一个 traceId 挂到气泡上。
+                    boolean interjection = stored.startsWith(InterjectionText.OPEN);
+                    long traceId = -1L;
+                    if (!interjection) {
+                        traceId = traceCursor < traceIdsByTurn.size() ? traceIdsByTurn.get(traceCursor) : -1L;
+                        traceCursor++;      // 位置即回合序号，取没取到都要前进
+                    }
                     out.add(new OutputLine("› " + ConversationState.foldUserEcho(stripFileReferences(
-                            stripSkillInstruction(InterjectionText.unwrap(stored)))), Kind.USER));
+                            stripSkillInstruction(InterjectionText.unwrap(stored)))), Kind.USER, null, null, traceId));
                 }
                 case ASSISTANT -> {
                     String text = m.getText();
@@ -123,6 +145,69 @@ final class HistoryReplay {
         } catch (Exception ignore) {
             return List.of();
         }
+    }
+
+    /**
+     * 历史消息与追踪存档的配对：返回与「真实回合」等长的号表，配对不上的位置填 -1。
+     *
+     * <p><b>为什么不能按序硬配</b>：追踪存档只覆盖「开启追踪之后」的回合。老会话里历史有 8 条用户
+     * 消息、磁盘上只有 5 份存档，左对齐会让第 1 份存档落到第 1 条老消息上，于是每条气泡都指向别人
+     * 的存档（用户实测：4 条一模一样的消息，点哪条都显示同一轮）。
+     *
+     * <p><b>规则：右对齐 + 用户原文逐位相等</b>。右对齐的依据是存档只可能对应最近的那些回合；
+     * 文本校验再兜一层——中途有回合没存档时，错位后的文本多半对不上，于是不挂按钮。
+     * 任何不确定都退化成「没有按钮」，绝不猜。
+     */
+    static List<Long> pairTraceIds(List<Message> messages, List<ReplayTurn> traces) {
+        List<String> turns = userTurnTexts(messages);
+        List<Long> ids = new ArrayList<>(turns.size());
+        for (int i = 0; i < turns.size(); i++) {
+            ids.add(-1L);
+        }
+        if (traces == null || traces.isEmpty()) {
+            return ids;
+        }
+        int offset = Math.max(0, turns.size() - traces.size());
+        for (int i = 0; i < traces.size(); i++) {
+            int slot = offset + i;
+            if (slot >= turns.size()) {
+                break;
+            }
+            String said = plainUserText(traces.get(i).userText());
+            if (said.isEmpty() || !said.equals(turns.get(slot))) {
+                continue;                 // 存档没记原文，或这段历史没有对应存档：不挂按钮
+            }
+            ids.set(slot, traces.get(i).traceId());
+        }
+        return ids;
+    }
+
+    /** 真实回合的用户原文（顺序），与存档 INPUT 事件记的那份同口径。插话 / goal 合成消息不算回合。 */
+    static List<String> userTurnTexts(List<Message> messages) {
+        List<String> texts = new ArrayList<>();
+        if (messages == null) {
+            return texts;
+        }
+        for (Message m : messages) {
+            if (m.getMessageType() != org.springframework.ai.chat.messages.MessageType.USER) {
+                continue;
+            }
+            String stored = safe(m.getText());
+            if (stored.startsWith(InterjectionText.OPEN) || GoalText.isContinueMessage(stored)
+                    || stored.startsWith(GoalText.EVAL_OPEN)) {
+                continue;
+            }
+            texts.add(plainUserText(stored));
+        }
+        return texts;
+    }
+
+    /**
+     * 历史里存的是「注入后的有效文本」，存档里存的是用户原话：两边都过一遍同样的剥离再比，
+     * 才不会因为 {@code <skill_instruction>} 前缀或贴图引用块把本来能配对的一条判成对不上。
+     */
+    private static String plainUserText(String text) {
+        return stripFileReferences(stripSkillInstruction(InterjectionText.unwrap(safe(text)))).strip();
     }
 
     /**

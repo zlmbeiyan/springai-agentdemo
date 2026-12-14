@@ -15,8 +15,9 @@ import java.util.Optional;
  * mode in the management console.}——一行 200 多字符的英文异常名 + 服务商控制台术语，
  * 用户既看不懂「为什么停」，也不知道「该点哪里」。
  *
- * <p><b>只认「重试也没用」的几类</b>：额度耗尽、Key 无效/无权限、余额不足、模型不存在。
- * 限流（429）不走这里——那是可重试的，交给 {@code RetryingChatModel} 与限额等待。
+ * <p><b>只认「重试也没用」的几类</b>：额度耗尽、Key 无效/无权限、余额不足、模型不存在、
+ * 模型不支持流式（如百炼 qwen-mt 翻译系列）。限流（429）不走这里——那是可重试的，
+ * 交给 {@code RetryingChatModel} 与限额等待。
  *
  * <p><b>判据用关键词而不是只认状态码</b>：同一条 403 在不同服务商含义不同（有的表示 Key 错，
  * 有的表示免费额度用尽），而各家 message 的措辞是唯一能区分的线索；状态码只作为兜底。
@@ -41,7 +42,12 @@ public final class ProviderErrors {
                     "does not exist", "unknown model", "invalid model"),
                     "模型不存在或该 Key 无权访问：请在「⚙ 设置」里核对模型名。"),
             new Rule(List.of("permission denied", "permission_denied"),
-                    "该 Key 无权访问这个模型（403）：请检查套餐/权限，或在「⚙ 设置」里换用有权限的模型。"));
+                    "该 Key 无权访问这个模型（403）：请检查套餐/权限，或在「⚙ 设置」里换用有权限的模型。"),
+            // 百炼的 qwen-mt 翻译系列只支持非流式调用；主 agent 走流式，必然会 400。
+            // 关键词匹配 message 与响应正文（不同 SDK 抛出的文案略有差异）。
+            new Rule(List.of("streaming translation is not supported", "streaming is not supported",
+                    "stream not supported", "does not support streaming", "不支持流式"),
+                    "当前模型不支持流式输出（如翻译专用模型）：请在「⚙ 设置 → 模型清单」里换成通用对话模型。"));
 
     /**
      * 翻译致命错误；可重试的（限流、超时、连接失败）返回 empty，调用方保持原有展示。

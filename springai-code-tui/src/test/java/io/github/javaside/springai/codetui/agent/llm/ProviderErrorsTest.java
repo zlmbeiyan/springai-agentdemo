@@ -90,6 +90,20 @@ class ProviderErrorsTest {
     }
 
     @Test
+    @DisplayName("不支持流式的模型（如 qwen-mt 翻译模型）400 → 明确提示换模型，且判为致命")
+    void streamingNotSupported() {
+        Throwable error = new RuntimeException(
+                "400: Streaming translation is not supported");
+
+        String friendly = ProviderErrors.friendly(error).orElseThrow();
+
+        assertTrue(friendly.contains("不支持流式"), "要说明是模型不支持流式：" + friendly);
+        assertTrue(friendly.contains("模型清单") || friendly.contains("换"),
+                "要给出可操作的路——换模型：" + friendly);
+        assertTrue(ProviderErrors.fatal(error), "这个模型重试多少次都不会支持流式");
+    }
+
+    @Test
     @DisplayName("可重试的错误不翻译：限流与超时要保持「等会儿自己会好」的原样")
     void retryableErrorsAreLeftAlone() {
         Optional<String> rateLimited = ProviderErrors.friendly(

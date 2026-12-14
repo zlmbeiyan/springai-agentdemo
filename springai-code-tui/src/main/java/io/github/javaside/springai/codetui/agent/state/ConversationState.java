@@ -1530,7 +1530,7 @@ public final class ConversationState implements AgentListener, UiChangeSource {
      */
     static String formatError(Throwable error) {
         if (error == null) return "unknown";
-        // 服务商的致命错误翻成能照做的中文（免费额度用尽 / Key 无效 / 余额不足 / 模型不存在）；
+        // 服务商的致命错误翻成能照做的中文（额度/Key/余额/模型不存在/不支持流式）；
         // 可重试的错误保持原样，免得把「等会儿自己会好」说成「你得去改配置」
         java.util.Optional<String> friendly =
                 io.github.javaside.springai.codetui.agent.llm.ProviderErrors.friendly(error);

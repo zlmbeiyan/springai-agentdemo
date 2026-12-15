@@ -61,17 +61,18 @@
   /* 助手消息：无气泡背景，直接排版 */
   .assistant { padding: 0; }
 
-  /* 用户气泡右侧的追踪入口：淡显常驻（可发现），hover 才高亮（不刷屏）。
+  /* 用户气泡右侧的追踪入口：常显但克制，hover/active 才高亮。
      不用 opacity:0——用户反馈「找不到按钮」；也不用 :focus 常亮——点过后会一直亮着。
+     常驻 opacity 从 .55 提到 .72：原来太淡，用户扫对话时视线接不住这个入口。
      按钮是气泡子节点，absolute 不参与文本流，不会挤掉消息正文。 */
   .msg.user[data-turn-id] { padding-right: 42px; }
   .trace-open {
     position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
     width: 26px; height: 26px; padding: 0;
     border: 1px solid transparent; border-radius: 7px;
-    background: transparent; color: #98a2b3;
+    background: transparent; color: #667085;
     font-size: 13px; line-height: 1; cursor: pointer;
-    opacity: .55; transition: opacity .15s, background .15s, color .15s, border-color .15s;
+    opacity: .72; transition: opacity .15s, background .15s, color .15s, border-color .15s;
   }
   .msg.user:hover .trace-open { opacity: 1; }
   .trace-open:hover {

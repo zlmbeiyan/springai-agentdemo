@@ -47,4 +47,20 @@ class ComposerKeyTest {
         assertFalse(ComposerPane.isSendKey(KeyCode.A, true, false, true));
         assertFalse(ComposerPane.isSendKey(KeyCode.TAB, false, false, true));
     }
+
+    @Test
+    @DisplayName("中文组词中 Enter 用于选字，绝不发送")
+    void composingEnterNeverSends() {
+        assertFalse(ComposerPane.isSendKey(KeyCode.ENTER, false, false, true, true),
+                "拼音组词途中按 Enter 是在候选栏选字，不能把半句话发出去");
+        assertFalse(ComposerPane.isSendKey(KeyCode.ENTER, false, false, false, true),
+                "即便关掉回车发送，组词中的 Enter 也不该触发任何发送判定");
+    }
+
+    @Test
+    @DisplayName("组词中 Ctrl+Enter 仍强制发送（明确的用户意图不被吞掉）")
+    void composingCtrlEnterStillSends() {
+        assertTrue(ComposerPane.isSendKey(KeyCode.ENTER, true, false, true, true));
+        assertTrue(ComposerPane.isSendKey(KeyCode.ENTER, true, false, false, true));
+    }
 }

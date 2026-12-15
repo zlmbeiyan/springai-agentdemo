@@ -1,5 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +15,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 桌面端的模型配置：把「界面里填的 key」落到一个与 {@code config.env} 同格式的文件，
@@ -63,6 +67,16 @@ public final class DesktopSettings {
             new Provider("opencode-go", "OpenCode Go", "OPENCODE_GO_API_KEY",
                     "OPENCODE_GO_BASE_URL", "OPENCODE_GO_MODELS",
                     "deepseek-v4-pro,glm-5.2,kimi-k2.7-code"));
+
+    /** 桌面偏好键：回车发送（true 开 / false 关），缺省开启。 */
+    public static final String PREF_ENTER_TO_SEND = "DESKTOP_ENTER_TO_SEND";
+    /** 桌面偏好键：权限模式（DEFAULT / ACCEPT_EDITS / PLAN，不接受 BYPASS）。 */
+    public static final String PREF_PERMISSION_MODE = "DESKTOP_PERMISSION_MODE";
+    /** 保存时白名单写入的桌面偏好键。 */
+    private static final List<String> PREFERENCE_VARS = List.of(PREF_ENTER_TO_SEND, PREF_PERMISSION_MODE);
+    /** 设置页可选且可经 {@code --permission-mode} 启动的档位（BYPASS 只能运行期 Shift+Tab 进入）。 */
+    private static final List<PermissionMode> SELECTABLE_MODES =
+            List.of(PermissionMode.DEFAULT, PermissionMode.ACCEPT_EDITS, PermissionMode.PLAN);
 
     private DesktopSettings() {
     }
@@ -143,6 +157,19 @@ public final class DesktopSettings {
                 out.append(row).append('\n');
             }
         }
+        List<String> prefRows = new ArrayList<>();
+        for (String var : PREFERENCE_VARS) {
+            String value = values.get(var);
+            if (value != null && !value.isBlank()) {
+                prefRows.add(var + "=" + value.trim());
+            }
+        }
+        if (!prefRows.isEmpty()) {
+            out.append('\n').append("# ── 桌面偏好 ──\n");
+            for (String row : prefRows) {
+                out.append(row).append('\n');
+            }
+        }
         try {
             Path parent = file.getParent();
             if (parent != null) {
@@ -196,5 +223,75 @@ public final class DesktopSettings {
             }
         }
         return false;
+    }
+
+    /**
+     * 「回车发送」偏好：缺省或非法值回落开启（与原输入区复选框默认选中一致）。
+     * 只有明确的关闭值（false / 0 / off / no）才返回 false。
+     */
+    public static boolean enterToSend(Map<String, String> values) {
+        String raw = values == null ? null : values.get(PREF_ENTER_TO_SEND);
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        String v = raw.trim().toLowerCase(Locale.ROOT);
+        return !(v.equals("false") || v.equals("0") || v.equals("off") || v.equals("no"));
+    }
+
+    /**
+     * 读取持久化的权限模式；缺省、非法或 BYPASS 一律视为「未配置」（{@link Optional#empty()}）。
+     * BYPASS 不可由设置页/启动参数声明，只能运行期显式切换。
+     */
+    public static Optional<PermissionMode> storedPermissionMode(Map<String, String> values) {
+        String raw = values == null ? null : values.get(PREF_PERMISSION_MODE);
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String v = raw.trim();
+        if ("acceptEdits".equalsIgnoreCase(v)) {
+            return Optional.of(PermissionMode.ACCEPT_EDITS);
+        }
+        for (PermissionMode mode : SELECTABLE_MODES) {
+            if (mode.name().equalsIgnoreCase(v)) {
+                return Optional.of(mode);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** 设置的权限模式（未配置/非法回落 DEFAULT）。 */
+    public static PermissionMode permissionMode(Map<String, String> values) {
+        return storedPermissionMode(values).orElse(PermissionMode.DEFAULT);
+    }
+
+    /**
+     * 由设置文件生成装配启动参数：仅当明确持久化了可选档位时传
+     * {@code --permission-mode <NAME>}，否则不传（让核心回落到项目级 defaultMode）。
+     */
+    public static String[] launchArgs(Map<String, String> values) {
+        return storedPermissionMode(values)
+                .map(mode -> new String[]{"--permission-mode", mode.name()})
+                .orElseGet(() -> new String[0]);
+    }
+
+    /**
+     * provider 配置是否真的变了（仅这三键变化才需要重连模型）。
+     * 只改桌面偏好键（回车发送/权限模式）不应触发重连。
+     */
+    public static boolean providerConfigChanged(Map<String, String> before, Map<String, String> after) {
+        for (Provider provider : PROVIDERS) {
+            for (String var : List.of(provider.keyVar(), provider.baseUrlVar(), provider.modelsVar())) {
+                String oldValue = before == null ? null : before.get(var);
+                String newValue = after == null ? null : after.get(var);
+                if (!Objects.equals(normalize(oldValue), normalize(newValue))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String normalize(String value) {
+        return value == null || value.isBlank() ? "" : value.trim();
     }
 }

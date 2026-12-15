@@ -46,6 +46,7 @@ public final class CommandPalette extends VBox {
         search.getStyleClass().add("command-palette-search");
         search.textProperty().addListener((obs, old, value) -> {
             model.setQuery(value);
+            search.setPromptText("搜索能力…（↑↓ 选择，Enter 执行，Esc 关闭）");
             refresh();
         });
         search.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKey);
@@ -96,6 +97,7 @@ public final class CommandPalette extends VBox {
     public void open() {
         model.setQuery("");
         search.setText("");
+        search.setPromptText("搜索能力…（↑↓ 选择，Enter 执行，Esc 关闭）");
         refresh();
         setManaged(true);
         setVisible(true);
@@ -177,8 +179,14 @@ public final class CommandPalette extends VBox {
 
     private void executeSelected() {
         if (!model.canExecuteSelected()) {
+            // 半透明命令点不动时给个明确说法，别让用户在静默里猜。选中/查询变了再清掉提示。
+            String reason = model.disabledReason();
+            if (reason != null) {
+                search.setPromptText("当前不可执行：" + reason + "（Esc 关闭）");
+            }
             return;
         }
+        search.setPromptText("搜索能力…（↑↓ 选择，Enter 执行，Esc 关闭）");
         CommandCatalog.Spec spec = model.selected();
         close();
         if (onExecute != null && spec != null) {

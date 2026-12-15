@@ -1,5 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -126,5 +128,90 @@ class DesktopSettingsTest {
                 "空白 key 被判成已配置，用户会在第一次请求时才看到 401");
         assertFalse(DesktopSettings.hasAnyKey(Map.of("UNRELATED", "x")));
         assertFalse(DesktopSettings.hasAnyKey(Map.of()));
+    }
+
+    @Test
+    @DisplayName("保存桌面偏好键并原样读回，且不丢 provider 键")
+    void saveWritesDesktopPreferencesAndRoundTrips() throws Exception {
+        Path file = dir.resolve("desktop-settings.env");
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("DEEPSEEK_API_KEY", "sk-deep");
+        values.put(DesktopSettings.PREF_ENTER_TO_SEND, "false");
+        values.put(DesktopSettings.PREF_PERMISSION_MODE, "PLAN");
+
+        assertTrue(DesktopSettings.save(file, values));
+
+        Map<String, String> back = DesktopSettings.load(file);
+        assertEquals("sk-deep", back.get("DEEPSEEK_API_KEY"));
+        assertEquals("false", back.get(DesktopSettings.PREF_ENTER_TO_SEND));
+        assertEquals("PLAN", back.get(DesktopSettings.PREF_PERMISSION_MODE));
+    }
+
+    @Test
+    @DisplayName("回车发送：缺省/非法值回落开启，明确关闭才关")
+    void enterToSendParsesAndDefaultsTrue() {
+        assertTrue(DesktopSettings.enterToSend(Map.of()));
+        assertTrue(DesktopSettings.enterToSend(Map.of(DesktopSettings.PREF_ENTER_TO_SEND, "garbage")));
+        assertTrue(DesktopSettings.enterToSend(Map.of(DesktopSettings.PREF_ENTER_TO_SEND, "true")));
+        assertFalse(DesktopSettings.enterToSend(Map.of(DesktopSettings.PREF_ENTER_TO_SEND, "false")));
+        assertFalse(DesktopSettings.enterToSend(Map.of(DesktopSettings.PREF_ENTER_TO_SEND, "0")));
+        assertFalse(DesktopSettings.enterToSend(Map.of(DesktopSettings.PREF_ENTER_TO_SEND, " off ")));
+    }
+
+    @Test
+    @DisplayName("权限模式：缺省/非法/BYPASS 回落 DEFAULT，三档可持久化")
+    void storedPermissionModeOnlyAcceptsThreeModes() {
+        assertEquals(PermissionMode.DEFAULT, DesktopSettings.permissionMode(Map.of()));
+        assertEquals(PermissionMode.DEFAULT,
+                DesktopSettings.permissionMode(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "BYPASS")),
+                "BYPASS 不允许经设置页启动");
+        assertEquals(PermissionMode.DEFAULT,
+                DesktopSettings.permissionMode(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "garbage")));
+        assertEquals(PermissionMode.PLAN,
+                DesktopSettings.permissionMode(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "plan")));
+        assertEquals(PermissionMode.ACCEPT_EDITS,
+                DesktopSettings.permissionMode(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "acceptEdits")));
+        assertEquals(PermissionMode.DEFAULT,
+                DesktopSettings.permissionMode(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "DEFAULT")));
+    }
+
+    @Test
+    @DisplayName("启动参数：未配置/非法/BYPASS 不传参，配置后传 --permission-mode")
+    void launchArgsFromStoredPermissionMode() {
+        assertArrayEquals(new String[0], DesktopSettings.launchArgs(Map.of()));
+        assertArrayEquals(new String[0],
+                DesktopSettings.launchArgs(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "BYPASS")),
+                "BYPASS 绝不能变成启动参数");
+        assertArrayEquals(new String[0],
+                DesktopSettings.launchArgs(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "garbage")));
+        assertArrayEquals(new String[]{"--permission-mode", "PLAN"},
+                DesktopSettings.launchArgs(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "PLAN")));
+        assertArrayEquals(new String[]{"--permission-mode", "DEFAULT"},
+                DesktopSettings.launchArgs(Map.of(DesktopSettings.PREF_PERMISSION_MODE, "DEFAULT")),
+                "用户显式选了默认档也要覆盖项目级 defaultMode");
+    }
+
+    @Test
+    @DisplayName("providerConfigChanged：只有 provider 三键变化才算需要重连")
+    void providerConfigChangedIgnoresDesktopPreferences() {
+        Map<String, String> before = new LinkedHashMap<>();
+        before.put("DEEPSEEK_API_KEY", "sk-a");
+        before.put(DesktopSettings.PREF_ENTER_TO_SEND, "true");
+
+        Map<String, String> prefOnly = new LinkedHashMap<>(before);
+        prefOnly.put(DesktopSettings.PREF_ENTER_TO_SEND, "false");
+        assertFalse(DesktopSettings.providerConfigChanged(before, prefOnly));
+
+        Map<String, String> keyChanged = new LinkedHashMap<>(before);
+        keyChanged.put("DEEPSEEK_API_KEY", "sk-b");
+        assertTrue(DesktopSettings.providerConfigChanged(before, keyChanged));
+
+        Map<String, String> baseChanged = new LinkedHashMap<>(before);
+        baseChanged.put("OPENAI_BASE_URL", "https://gw.example/v1");
+        assertTrue(DesktopSettings.providerConfigChanged(before, baseChanged));
+
+        Map<String, String> blankVsMissing = new LinkedHashMap<>(before);
+        blankVsMissing.put("ZHIPU_API_KEY", "   ");
+        assertFalse(DesktopSettings.providerConfigChanged(before, blankVsMissing));
     }
 }

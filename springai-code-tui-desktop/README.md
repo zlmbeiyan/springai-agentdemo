@@ -31,8 +31,8 @@
 
 ## 输入区
 
-- **回车发送**（默认勾选）：`Enter` 发送、`Shift+Enter` 换行；取消勾选回到 `Enter` 换行、`Ctrl+Enter` 发送
-  （`Ctrl+Enter` 在两种模式下都发送）。开关在输入卡片底部，拨完焦点自动回到输入框。
+- **回车发送**（默认开启）：`Enter` 发送、`Shift+Enter` 换行；在「⚙ 设置 → 通用 → 常规」关掉后
+  回到 `Enter` 换行、`Ctrl+Enter` 发送（`Ctrl+Enter` 在两种模式下都发送）。
 - **不挂 `onInputMethodTextChanged`**：这个属性会顶掉 `TextInputControl` 自带的输入法通路，
   中文输入法下输入框直接打不进字（同一个 `InputMethodEvent`，设了属性的 `TextArea` 收不到提交的文字）。
   代价是组词时按 `Enter` 可能提前发送——宁可这样，也不能让输入框变砖。
@@ -94,8 +94,9 @@ java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 
 ## 配置模型
 
-首次启动**没有配任何 key 也能进主界面**，对话区会提示点右上角「⚙ 设置」。设置面板按 provider
-分页签，每家填三项：
+首次启动**没有配任何 key 也能进主界面**，对话区会提示点左下角「⚙ 设置」。设置页复刻 WorkBuddy 的
+左导航 + 右卡片布局：左侧「通用」放回车发送与权限模式（桌面偏好），左侧「模型」按 provider 纵向卡片，
+每家填三项：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -103,7 +104,8 @@ java -cp $cp io.github.javaside.springai.codetui.desktop.DesktopMain
 | Base URL | 可选，留空用官方默认端点；走代理/私有网关时填 |
 | 模型清单 | 可选，逗号分隔、首项为默认模型；**留空即用该家内置清单**，不要填别家的模型名 |
 
-保存后立即按新配置重连，不用重启进程。配置存在：
+保存后 provider 配置变化会立即按新配置重连，不用重启进程；纯桌面偏好（回车发送/权限模式）就地生效。
+配置存在：
 
 ```
 ~/.codetui/desktop-settings.env

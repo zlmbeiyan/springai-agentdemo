@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts\pack-desktop.ps1
 
 ### 2. 配置模型
 
-首次启动没有配 key 也能进主界面，点右上角「⚙ 设置」按 provider 页签填 key、可选填 Base URL 与
+首次启动没有配 key 也能进主界面，点左下角「⚙ 设置」在左侧选「模型」按 provider 填 key、可选填 Base URL 与
 模型清单，保存后立即重连。配置存在 `~/.codetui/desktop-settings.env`。
 
 优先级：**设置文件 > 环境变量**（`DEEPSEEK_API_KEY`、`ZHIPU_API_KEY`、`DASHSCOPE_API_KEY`、

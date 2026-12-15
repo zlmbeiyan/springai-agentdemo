@@ -80,6 +80,28 @@ class CommandPaletteModelTest {
     }
 
     @Test
+    void disabledReasonNamesTheBlocker() {
+        CommandPaletteModel m = model();
+        // 未装配：连只读命令都不可用，原因要说清是「还没连上模型」
+        m.setQuery("查看上下文");
+        assertEquals("尚未连接模型", m.disabledReason());
+
+        // 已装配 + 忙 + 变更类命令：原因是「当前回合进行中」
+        m.setAssembled(true);
+        m.setBusy(true);
+        m.setQuery("压缩");
+        assertEquals("当前回合进行中", m.disabledReason());
+
+        // 忙时只读命令可执行，没有禁用原因
+        m.setQuery("查看上下文");
+        assertNull(m.disabledReason());
+
+        // 无匹配项
+        m.setQuery("不存在");
+        assertNull(m.disabledReason());
+    }
+
+    @Test
     void selectMovesCursorAndExposesState() {
         CommandPaletteModel m = model();
         m.setBusy(true);

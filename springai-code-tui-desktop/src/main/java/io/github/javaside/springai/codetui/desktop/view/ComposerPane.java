@@ -1,20 +1,25 @@
 package io.github.javaside.springai.codetui.desktop.view;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.InputMethodEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
 
+import java.io.File;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -24,10 +29,11 @@ import java.util.function.Consumer;
  * Shift+Enter 换行，Ctrl+Enter 在两种模式下都发送。开关放在输入卡片里（看得见、改得动），
  * 关掉就回到旧行为：Enter 换行、Ctrl+Enter 发送。
  *
- * <p><b>不碰输入法通路</b>：曾用 {@code Node.setOnInputMethodTextChanged} 跟踪组词状态以避开
- * 「组词时 Enter 误发」，结果中文输入法下整个输入框打不进字——那个属性会把 TextInputControl
- * 自带的输入法处理顶掉（实测同一个 InputMethodEvent，设了属性的 TextArea 收不到提交的文字）。
- * 已知取舍：组词时按 Enter 可能提前发送，也不动输入法。
+ * <p><b>输入法组词与 Enter</b>：早先用 {@code Node.setOnInputMethodTextChanged} 覆盖式地跟踪组词，
+ * 结果把 TextInputControl 自带的输入法处理顶掉，中文输入框直接打不进字。现在改用
+ * {@code addEventFilter} 只读监听输入法事件（不覆盖任何属性、不消费事件），仅据此维护一个
+ * 「正在组词」标志；组词中按 Enter 不发送（让输入法用来选字），提交后再按 Enter 才发送。
+ * 两条路互不干扰：既不顶掉输入法，也不误发。
  *
  * <p><b>发送与停止是同一位置的两种状态</b>（圆形按钮）：闲时发送、忙时停止。
  * 忙时发送按钮不置灰——消息会进排队队列，置灰等于逼用户等回合结束。
@@ -42,7 +48,8 @@ public final class ComposerPane extends VBox {
     private final Button sendButton = new Button("↑");
     private final Button stopButton = new Button("■");
     private final Button commandButton = new Button("⌘");
-    private final CheckBox enterToSend = new CheckBox("回车发送");
+    /** 回车发送：默认开启；由设置页改动并持久化，不再在输入卡片里重复放开关。 */
+    private boolean enterToSend = true;
     private final HBox actions = new HBox();
     private final HBox modelSlot = new HBox();
     private final CommandPalette palette = new CommandPalette(CommandCatalog.defaults());
@@ -53,6 +60,10 @@ public final class ComposerPane extends VBox {
     private Consumer<String> onCommand;
     private Runnable onStop;
     private boolean busy;
+    /** 中文输入法正在组词（composition 非空）。ENTER 事件据此判断是「选字」还是「发送」。 */
+    private boolean composing;
+    /** 附件文件选择器需要窗口；由 Launcher 在装配前注入，未注入时按钮不响应。 */
+    private Stage stage;
 
     public ComposerPane() {
         getStyleClass().add("composer-wrap");
@@ -74,16 +85,29 @@ public final class ComposerPane extends VBox {
                 openPalette();
                 return;
             }
-            if (isSendKey(event.getCode(), event.isControlDown(), event.isShiftDown(),
-                    enterToSend.isSelected())) {
+            if (isSendKey(event.getCode(), event.isControlDown(), event.isShiftDown(), enterToSend, composing)) {
                 event.consume();
                 fireSend();
             }
         });
-        // 别在这里挂 InputMethodEvent 跟踪组词状态：Node.setOnInputMethodTextChanged 一设上，
-        // TextInputControl 自己的输入法通路就被顶掉——实测同一个 InputMethodEvent 提交 "ni"，
-        // 不设属性的 TextArea 得到 "ni"，设了属性的得到空串；中文输入法下表现就是「输入框打不进字」。
-        // 宁可接受「组词时按 Enter 可能提前发送」，也不能让输入框变砖。
+        // 只读监听，不消费、不覆盖 setOnInputMethodTextChanged：TextInputControl 靠内部属性处理
+        // 输入法提交，一旦覆盖就会「打不进字」（历史踩坑）。事件过滤器只是旁路观察组词状态。
+        // composition 非空 = 正在组词（Enter 用于候选栏选字）；提交或取消后清空 = Enter 恢复发送。
+        // javap 实测（javafx-graphics 21.0.5）：JavaFX 的方法名是 getComposed()/getCommitted()，
+        // 不是想当然的 getComposition()/getCommittedText()——按 API 名字写会编译不过。
+        // 提交（committed 非空）时不能立刻清 composing：选字那一下的 KeyEvent 可能晚于提交事件到达，
+        // 立刻清零会让那个 Enter 漏过去误发。用下一帧复位，把选字与「提交后再按 Enter」隔开。
+        input.addEventFilter(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, event -> {
+            boolean hasComposed = event.getComposed() != null && !event.getComposed().isEmpty();
+            boolean hasCommitted = event.getCommitted() != null && !event.getCommitted().isEmpty();
+            if (hasComposed) {
+                composing = true;
+            } else if (hasCommitted) {
+                Platform.runLater(() -> composing = false);
+            } else {
+                composing = false;             // 组词被取消（如 Esc）
+            }
+        });
 
         sendButton.getStyleClass().add("send-button");
         sendButton.setOnAction(event -> fireSend());
@@ -98,23 +122,14 @@ public final class ComposerPane extends VBox {
 
         Button attach = new Button("＋");
         attach.getStyleClass().add("round-button");
-        attach.setDisable(true);                       // 图片/附件在 Task 8 接入
-        attach.setTooltip(new Tooltip("附件（待接入）"));
+        attach.setTooltip(new Tooltip("添加图片/文件（路径会插入输入框，模型自动识别）"));
+        attach.setOnAction(event -> openFileChooser());
 
         commandButton.getStyleClass().add("round-button");
         commandButton.setTooltip(new Tooltip("核心能力（/ 或 Ctrl+K）"));
         commandButton.setOnAction(event -> openPalette());
 
-        // 默认选中：Enter 发送是聊天客户端的肌肉记忆；取消勾选就回到 Enter 换行 + Ctrl+Enter 发送
-        enterToSend.getStyleClass().add("composer-toggle");
-        enterToSend.setSelected(true);
-        enterToSend.setTooltip(new Tooltip("勾选：Enter 发送、Shift+Enter 换行；取消：Enter 换行、Ctrl+Enter 发送"));
-        // 点完开关把焦点还给输入框：拨一下开关就丢掉焦点、下一句话得重新点一下，很烦
-        enterToSend.setFocusTraversable(false);
-        enterToSend.selectedProperty().addListener((obs, oldValue, value) -> {
-            updateSendHint();
-            input.requestFocus();
-        });
+        // 默认开启：Enter 发送是聊天客户端的肌肉记忆；关掉就回到 Enter 换行 + Ctrl+Enter 发送
         updateSendHint();
 
         modelSlot.setAlignment(Pos.CENTER_RIGHT);
@@ -125,7 +140,7 @@ public final class ComposerPane extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox controls = new HBox(8, attach, commandButton, enterToSend, spacer, modelSlot, actions);
+        HBox controls = new HBox(8, attach, commandButton, spacer, modelSlot, actions);
         controls.setAlignment(Pos.CENTER_LEFT);
 
         VBox box = new VBox(6, input, controls);
@@ -151,6 +166,42 @@ public final class ComposerPane extends VBox {
         getChildren().add(1, palette);                  // 输入卡片上方，打开时把 hint 往下推
     }
 
+    /** 注入主窗口，供附件文件选择器使用（Launcher 装配前调用）。 */
+    public void setStage(Stage stage) {
+        this.stage = stage;
+    }
+
+    /**
+     * 打开附件选择器：把选中的文件路径插进输入框。
+     *
+     * <p>核心的 {@code ImageAttachmentDetector} 从文本里的裸路径识别图片并自动附到请求，
+     * 桌面端不需要自己管理附件模型——选文件这件事的终点就是「把路径放进输入框」。
+     * 多选时逐条插入；路径里的空格无需转义（检测器会按最小可用路径重组）。
+     */
+    private void openFileChooser() {
+        if (stage == null) {
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("选择要添加的图片或文件");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                "图片与常用文件", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.*"));
+        List<File> picked = chooser.showOpenMultipleDialog(stage);
+        if (picked == null || picked.isEmpty()) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder(input.getText() == null ? "" : input.getText());
+        for (File file : picked) {
+            if (sb.length() > 0 && !sb.toString().endsWith("\n")) {
+                sb.append(' ');
+            }
+            sb.append(file.getAbsolutePath());
+        }
+        input.setText(sb.toString());
+        input.requestFocus();
+        input.positionCaret(input.getLength());
+    }
+
     public void setOnSend(Consumer<String> onSend) {
         this.onSend = onSend;
     }
@@ -165,7 +216,7 @@ public final class ComposerPane extends VBox {
 
     /** 发送按钮的提示跟着开关走：两种模式下「怎么发」不一样，提示不能写死。 */
     private void updateSendHint() {
-        sendButton.setTooltip(new Tooltip(enterToSend.isSelected()
+        sendButton.setTooltip(new Tooltip(enterToSend
                 ? "发送（Enter，Shift+Enter 换行）"
                 : "发送（Ctrl+Enter）"));
     }
@@ -177,15 +228,38 @@ public final class ComposerPane extends VBox {
      * 而这条判定最容易改错（开了回车发送还能不能换行、关掉之后 Ctrl+Enter 还灵不灵）。
      */
     static boolean isSendKey(KeyCode code, boolean controlDown, boolean shiftDown, boolean enterToSend) {
+        return isSendKey(code, controlDown, shiftDown, enterToSend, false);
+    }
+
+    /**
+     * 带输入法组词状态的发送判定。
+     *
+     * <p>组词中（{@code composing=true}）的 Enter 是输入法用来确认候选字的，不能当发送——
+     * 否则拼音打到一半就把半句话发了出去。Ctrl+Enter 是显式发送意图，即使组词中也放行。
+     */
+    static boolean isSendKey(KeyCode code, boolean controlDown, boolean shiftDown, boolean enterToSend,
+                             boolean composing) {
         if (code != KeyCode.ENTER) {
             return false;
+        }
+        if (composing) {
+            return controlDown;
         }
         return controlDown || (enterToSend && !shiftDown);
     }
 
-    /** 「回车发送」当前是否勾选（冒烟用）。 */
+    /** 「回车发送」当前是否开启（冒烟用）。 */
     public boolean isEnterToSend() {
-        return enterToSend.isSelected();
+        return enterToSend;
+    }
+
+    /**
+     * 由设置页应用「回车发送」偏好（就地生效，不重建输入区）。
+     * 持久化由调用方（DesktopLauncher）负责，这里只管行为与提示。
+     */
+    public void setEnterToSend(boolean value) {
+        this.enterToSend = value;
+        updateSendHint();
     }
 
     private void openPalette() {

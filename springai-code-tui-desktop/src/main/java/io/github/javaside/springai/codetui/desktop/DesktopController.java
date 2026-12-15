@@ -3,6 +3,7 @@ package io.github.javaside.springai.codetui.desktop;
 import io.github.javaside.springai.codetui.CodeTuiApplication;
 import io.github.javaside.springai.codetui.agent.goal.GoalManager;
 import io.github.javaside.springai.codetui.agent.goal.GoalStateSnapshot;
+import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.session.ContextStats;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
 import io.github.javaside.springai.codetui.desktop.view.ConversationView;
@@ -73,6 +74,11 @@ public final class DesktopController {
      * 会让装配因「没有 key」返回 null——表现就是「点历史会话，历史不加载」。
      */
     private volatile Map<String, String> env = System.getenv();
+    /**
+     * 设置页生成的装配启动参数（当前只有 {@code --permission-mode}）。
+     * 起装配线程前取快照，避免与设置保存并发时读到半个数组。
+     */
+    private volatile String[] launchArgs = new String[0];
     /** 思考增量基线：核心的 {@code reasoning} 是回合级累积串，这里只负责算出「这一帧该追加什么」。 */
     private final ReasoningBaseline reasoningBaseline = new ReasoningBaseline();
     /** 当前是否有一个展开中的思考块（已推送过、还没折叠）。 */
@@ -164,18 +170,19 @@ public final class DesktopController {
         this.currentSessionId = sessionId;
         this.env = env == null ? System.getenv() : env;
         long seq = ++assembleSeq;
-        log.info("发起装配：session={}，seq={}", sessionId, seq);
+        String[] argsSnapshot = launchArgs.clone();
+        log.info("发起装配：session={}，seq={}，args={}", sessionId, seq, String.join(" ", argsSnapshot));
         Thread worker = new Thread(() -> {
             try {
                 CodeTuiApplication.Assembled result = CodeTuiApplication.assemble(
-                        new String[0], root, state, state::pushInfo, true, sessionId, env);
+                        argsSnapshot, root, state, state::pushInfo, true, sessionId, env);
                 if (result == null) {
                     // 走输入区上方的引导条，不进对话流：写进对话流就是一条永久记录，用户配好 key、
                     // 连上模型之后它还挂在那儿，每重连一次再多一条，自相矛盾。
                     Platform.runLater(() -> {
                         if (seq == assembleSeq) {
                             composer.showKeyHint(
-                                    "尚未配置任何模型 API Key：点右上角「⚙ 设置」填一家（如 DeepSeek）即可开始。");
+                                    "尚未配置任何模型 API Key：点左下角「⚙ 设置」填一家（如 DeepSeek）即可开始。");
                         }
                     });
                     return;
@@ -197,6 +204,23 @@ public final class DesktopController {
         }, "desktop-assemble");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /** 设置页更新权限模式后写入的装配启动参数（下次装配生效）。 */
+    public void setLaunchArgs(String[] args) {
+        this.launchArgs = args == null ? new String[0] : args.clone();
+    }
+
+    /**
+     * 运行期应用权限模式（设置页保存后即时生效，不必重连）。
+     * 还没装配/已断开时是 no-op：下次装配会带着 {@link #setLaunchArgs} 里的参数重新生效。
+     */
+    public void applyPermissionMode(PermissionMode mode) {
+        CodeTuiApplication.Assembled current = assembled;
+        if (current == null || mode == null) {
+            return;
+        }
+        current.runtime().permissionEngine().setMode(mode);
     }
 
     /**

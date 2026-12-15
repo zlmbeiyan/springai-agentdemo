@@ -1,5 +1,6 @@
 package io.github.javaside.springai.codetui.desktop;
 
+import io.github.javaside.springai.codetui.agent.permission.PermissionMode;
 import io.github.javaside.springai.codetui.agent.session.SessionIds;
 import io.github.javaside.springai.codetui.agent.storage.CodeTuiHome;
 import io.github.javaside.springai.codetui.desktop.view.ComposerPane;
@@ -71,7 +72,11 @@ public final class DesktopLauncher extends Application {
         this.state = state;
         this.controller = controller;
         this.composer = composer;
-        topBar.setOnSettings(this::openSettings);
+        composer.setStage(stage);                      // 附件文件选择器需要主窗口
+        sidebar.setOnSettings(this::openSettings);
+        // 启动即应用持久化的桌面偏好：回车发送就地生效；权限模式经 --permission-mode 注入首次装配
+        composer.setEnterToSend(DesktopSettings.enterToSend(savedSettings));
+        controller.setLaunchArgs(DesktopSettings.launchArgs(savedSettings));
 
         // 右侧追踪面板：默认隐藏且不占位（managed=false），点用户气泡旁的 ⏱ 才滑出。
         // 显示哪一轮由气泡的 turnId 决定，显隐由这里控制。
@@ -79,21 +84,43 @@ public final class DesktopLauncher extends Application {
         tracePanel.setVisible(false);
         tracePanel.setManaged(false);
         controller.setTracePanel(tracePanel);
+
+        BorderPane main = new BorderPane();
+        main.setTop(topBar);
+        main.setCenter(conversation.node());
+        main.setBottom(new VBox(statusBar, composer));
+        main.setRight(tracePanel);
+
+        BorderPane root = new BorderPane();
+        root.setLeft(sidebar);
+        root.setCenter(main);
+
         controller.setOnOpenTrace(() -> {
-            tracePanel.setVisible(true);
+            // 先恢复 managed 再请求布局：managed=false 期间 BorderPane 不会给面板分配宽度，
+            // 同一帧里立刻读 getWidth() 必然是 0——这正是此前「点了没反应」的观测假象。
             tracePanel.setManaged(true);
-            // 打宽高而不是只打「已显示」：面板被 BorderPane 挤成 0 宽时，用户看到的就是「点了没反应」。
-            log.info("显示追踪面板：可见={}，managed={}，宽={}，高={}，父节点={}",
+            tracePanel.setVisible(true);
+            main.requestLayout();
+            // 日志放到下一帧再打：此时布局已跑完，宽度才是用户真正看到的宽度。
+            Platform.runLater(() -> log.info("显示追踪面板：可见={}，managed={}，宽={}，高={}，父节点={}",
                     tracePanel.isVisible(), tracePanel.isManaged(),
                     Math.round(tracePanel.getWidth()), Math.round(tracePanel.getHeight()),
-                    tracePanel.getParent() == null ? "无" : tracePanel.getParent().getClass().getSimpleName());
+                    tracePanel.getParent() == null ? "无" : tracePanel.getParent().getClass().getSimpleName()));
         });
         Runnable hideTrace = () -> {
             tracePanel.setVisible(false);
             tracePanel.setManaged(false);
+            main.requestLayout();
         };
         controller.setOnCloseTrace(hideTrace);
         tracePanel.setOnClose(controller::closeTrace);
+
+        // 顶栏 ◧：真正切换左侧栏显隐，mananged 一起切，收起后不占宽度。
+        topBar.setOnSidebarVisibility(visible -> {
+            sidebar.setManaged(visible);
+            sidebar.setVisible(visible);
+            root.requestLayout();
+        });
 
         sidebar.setOnNewSession(() -> {
             topBar.setTitle("新会话");
@@ -105,16 +132,6 @@ public final class DesktopLauncher extends Application {
             topBar.setTitle(sidebar.titleOf(id));
             sidebar.select(id);
         });
-
-        BorderPane main = new BorderPane();
-        main.setTop(topBar);
-        main.setCenter(conversation.node());
-        main.setBottom(new VBox(statusBar, composer));
-        main.setRight(tracePanel);
-
-        BorderPane root = new BorderPane();
-        root.setLeft(sidebar);
-        root.setCenter(main);
 
         Scene scene = new Scene(root, 1180, 800);
         URL stylesheet = DesktopLauncher.class.getResource("/desktop/app.css");
@@ -184,24 +201,33 @@ public final class DesktopLauncher extends Application {
     }
 
     /**
-     * 打开「设置 · 模型」：保存后写盘，并立刻按新配置重连（不重启进程）。
+     * 打开设置页：保存后写盘；provider 配置变化才重连模型，桌面偏好（回车发送/权限模式）就地生效。
      *
      * <p>写盘失败不阻断本次会话——用户刚填的值已在内存里，这一轮能用；只提示下次启动要重填。
-     * 反过来「写盘成功但没生效」才是真问题，所以这里先落盘、后重连，顺序不换。
+     * 反过来「写盘成功但没生效」才是真问题，所以这里先落盘、后应用/重连，顺序不换。
      */
     private void openSettings() {
         SettingsDialog dialog = new SettingsDialog(stage, savedSettings);
         dialog.showAndWait().ifPresent(values -> {
+            Map<String, String> previous = savedSettings;
             savedSettings = values;
             if (!DesktopSettings.save(settingsFile, values)) {
                 state.pushInfo("设置已生效，但写入 " + settingsFile + " 失败，下次启动需要重新填写。");
             }
+            // 桌面偏好就地生效，不必重连模型（重连会打断当前回合与 MCP/后台资源）
+            composer.setEnterToSend(DesktopSettings.enterToSend(values));
+            PermissionMode mode = DesktopSettings.permissionMode(values);
+            controller.setLaunchArgs(DesktopSettings.launchArgs(values));
+            controller.applyPermissionMode(mode);
+
             Map<String, String> merged = DesktopSettings.effective(values);
             if (!DesktopSettings.hasAnyKey(merged)) {
-                composer.showKeyHint("仍未配置任何 API Key：请至少填写一家的 key，保存后立即生效。");
+                composer.showKeyHint("仍未配置任何 API Key：点左下角「⚙ 设置」至少填写一家的 key，保存后立即生效。");
                 return;
             }
-            controller.reassemble(merged);
+            if (DesktopSettings.providerConfigChanged(previous, values)) {
+                controller.reassemble(merged);
+            }
         });
     }
 

@@ -90,4 +90,24 @@ public final class CommandPaletteModel {
         CommandCatalog.Spec spec = selected();
         return spec != null && catalog.enabled(spec, busy, assembled);
     }
+
+    /**
+     * 当前选中项不可执行的原因；可执行或无匹配项时返回 {@code null}。
+     *
+     * <p>抽出来是为了让「点了半透明命令没反应」有明确说法：面板据此在标题栏回显一句提示，
+     * 而不是让用户在静默里猜为什么点不动。判定顺序与 {@link #canExecuteSelected()} 一致。
+     */
+    public String disabledReason() {
+        CommandCatalog.Spec spec = selected();
+        if (spec == null) {
+            return null;
+        }
+        if (!assembled) {
+            return "尚未连接模型";
+        }
+        if (busy && spec.mode() == CommandCatalog.Mode.MUTATING) {
+            return "当前回合进行中";
+        }
+        return null;
+    }
 }

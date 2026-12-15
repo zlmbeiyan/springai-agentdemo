@@ -43,6 +43,7 @@ public final class SessionSidebar extends VBox {
 
     private Consumer<String> onSelect = id -> { };
     private Runnable onNewSession = () -> { };
+    private Runnable onSettings = () -> { };
     private String selectedId;
     /** 刷新代际：换工作区/连续刷新时，旧线程的迟到回写必须丢弃。 */
     private int epoch;
@@ -73,15 +74,31 @@ public final class SessionSidebar extends VBox {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
+        // 底部用户区与设置入口同一行：左侧身份占满剩余宽度，设置按钮贴右。
+        // 侧栏 232px（见 app.css .sidebar），实测放得下「⚙ 设置」文字——留文字标签比纯齿轮
+        // 可发现性高得多：新用户未必认得齿轮=设置，tooltip 要悬停才出，不能当唯一线索。
         Label avatar = new Label("我");
         avatar.getStyleClass().add("avatar");
         Label user = new Label("本地工作区");
         user.getStyleClass().add("user-chip");
-        HBox userRow = new HBox(8, avatar, user);
-        userRow.setAlignment(Pos.CENTER_LEFT);
-        userRow.setPadding(new Insets(8, 0, 0, 6));
+        HBox identity = new HBox(8, avatar, user);
+        identity.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(identity, Priority.ALWAYS);
 
-        getChildren().addAll(brandRow, newSession, section, scroll, userRow);
+        Button settings = new Button("⚙  设置");
+        settings.getStyleClass().add("settings-entry");
+        settings.setTooltip(new Tooltip("设置 · 模型与偏好"));
+        settings.setOnAction(event -> onSettings.run());
+
+        HBox footer = new HBox(8, identity, settings);
+        footer.getStyleClass().add("sidebar-footer");
+        footer.setAlignment(Pos.CENTER_LEFT);
+
+        getChildren().addAll(brandRow, newSession, section, scroll, footer);
+    }
+
+    public void setOnSettings(Runnable onSettings) {
+        this.onSettings = onSettings == null ? () -> { } : onSettings;
     }
 
     public void setOnSelect(Consumer<String> onSelect) {

@@ -114,21 +114,45 @@
     -fx-background-color: transparent;
 }
 
+/* 底部单行：身份靠左、设置齿轮贴右，上方一条细线与会话列表分开 */
+.sidebar-footer {
+    -fx-padding: 10 6 2 6;
+    -fx-border-color: #ececf0 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
 .user-chip {
     -fx-text-fill: #475467;
-    -fx-padding: 2 0 0 0;
+    -fx-font-size: 12px;
 }
 
 .avatar {
-    -fx-background-color: #eceef2;
+    -fx-background-color: linear-gradient(to bottom, #6d86ff, #4d6bfe);
     -fx-background-radius: 14;
     -fx-min-width: 26;
     -fx-min-height: 26;
     -fx-max-width: 26;
     -fx-max-height: 26;
     -fx-alignment: center;
-    -fx-text-fill: #475467;
+    -fx-text-fill: #ffffff;
     -fx-font-size: 11px;
+}
+
+/* 设置入口：带文字标签（新用户不必猜齿轮=设置），低调描边，hover 浮出淡底 */
+.settings-entry {
+    -fx-background-color: transparent;
+    -fx-text-fill: #667085;
+    -fx-font-size: 12px;
+    -fx-padding: 5 9 5 9;
+    -fx-background-radius: 8;
+    -fx-border-color: #e4e7ec;
+    -fx-border-radius: 8;
+    -fx-cursor: hand;
+}
+.settings-entry:hover {
+    -fx-background-color: #eef1ff;
+    -fx-text-fill: #1f3fa8;
+    -fx-border-color: #d6e0ff;
 }
 
 /* ---------- 顶栏 ---------- */
@@ -474,4 +498,182 @@
     -fx-text-fill: #3538cd;
     -fx-font-size: 11px;
     -fx-padding: 3 0 0 0;
+}
+
+/* ---------- 设置页（左导航 + 右卡片，参考 WorkBuddy） ---------- */
+
+.settings-nav {
+    -fx-padding: 4 10 4 0;
+    -fx-border-color: transparent #ececf0 transparent transparent;
+}
+
+.settings-search {
+    -fx-background-radius: 8;
+    -fx-border-color: #e4e7ec;
+    -fx-border-radius: 8;
+    -fx-background-color: #f7f8fa;
+    -fx-font-size: 12px;
+    -fx-padding: 7 10 7 10;
+}
+
+.settings-group-title {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 11px;
+    -fx-padding: 10 8 2 8;
+}
+
+.settings-nav-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: #344054;
+    -fx-font-size: 13px;
+    -fx-background-radius: 8;
+    -fx-padding: 8 10 8 10;
+    -fx-cursor: hand;
+}
+
+.settings-nav-item:hover {
+    -fx-background-color: #f0f1f4;
+}
+
+.settings-nav-item.selected {
+    -fx-background-color: #eef1ff;
+    -fx-text-fill: #1f3fa8;
+    -fx-font-weight: bold;
+}
+
+.settings-scroll {
+    -fx-background: transparent;
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 0 18;
+    -fx-border-color: transparent;
+}
+
+.settings-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.settings-page {
+    -fx-padding: 4 6 12 0;
+}
+
+.settings-section-title {
+    -fx-text-fill: #475467;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 6 0 0 2;
+}
+
+.settings-card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 12;
+    -fx-border-color: #ececf0;
+    -fx-border-radius: 12;
+    -fx-padding: 6 14 6 14;
+    -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.04), 8, 0, 0, 2);
+}
+
+.settings-card-title {
+    -fx-text-fill: #101828;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 8 0 0 0;
+}
+
+.settings-row {
+    -fx-padding: 10 0 10 0;
+    -fx-spacing: 12;
+}
+
+.settings-row-title {
+    -fx-text-fill: #101828;
+    -fx-font-size: 13px;
+}
+
+.settings-row-desc {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 11px;
+}
+
+.settings-hint {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 11px;
+}
+
+.settings-empty {
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 12px;
+}
+
+.settings-combo {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #d0d5dd;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-font-size: 12px;
+}
+
+.settings-combo .list-cell {
+    -fx-padding: 4 8 4 8;
+    -fx-text-fill: #344054;
+}
+
+.toggle-switch {
+    -fx-background-color: #d0d5dd;
+    -fx-background-radius: 12;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 11px;
+    -fx-min-width: 46;
+    -fx-min-height: 24;
+    -fx-max-width: 46;
+    -fx-max-height: 24;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+.toggle-switch:selected {
+    -fx-background-color: #12b76a;
+}
+
+.settings-close {
+    -fx-background-color: transparent;
+    -fx-text-fill: #98a2b3;
+    -fx-font-size: 14px;
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.settings-close:hover {
+    -fx-background-color: #f2f4f7;
+    -fx-text-fill: #344054;
+}
+
+/* 页面标题：设置页唯一的「重」字，与右卡片的正文拉开层级 */
+.settings-page-title {
+    -fx-text-fill: #101828;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+/* 输入框：白底 + 圆角 + 细描边。聚焦是这张页面的记忆点——品牌蓝描边配一圈淡蓝光晕，
+   让「正在填哪一个」一眼可见；JavaFX 不支持 box-shadow，光晕用 -fx-effect 实现。 */
+.settings-input {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 8;
+    -fx-border-color: #d0d5dd;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 7 10 7 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: #101828;
+    -fx-prompt-text-fill: #98a2b3;
+    -fx-highlight-fill: #4d6bfe;
+    -fx-highlight-text-fill: #ffffff;
+}
+.settings-input:hover {
+    -fx-border-color: #98a2b3;
+}
+.settings-input:focused {
+    -fx-border-color: #4d6bfe;
+    -fx-effect: dropshadow(gaussian, rgba(77, 107, 254, 0.25), 6, 0, 0, 0);
 }

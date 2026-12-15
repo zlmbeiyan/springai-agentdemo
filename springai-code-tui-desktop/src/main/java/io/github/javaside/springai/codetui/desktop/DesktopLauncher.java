@@ -165,15 +165,25 @@ public final class DesktopLauncher extends Application {
         sidebar.refresh(projectRoot, sessionId);
         // 无 key 的提示只由装配失败那条出（DesktopController.assembleAsync → 输入区上方的引导条）：
         // 两处都提示会在界面里留下两行几乎一样的话，用户以为是两个问题。
+        //
+        // 冒烟种子走闸门：装配落定前灌的种子会被 attach 里的清屏整体冲掉，必须等落定通知。
+        // 闸门对两路事件的先后不敏感（无 key/失败时落定可能早于 request），先接好即可。
+        SmokeSeedGate smokeSeeds = new SmokeSeedGate(() -> seedSmokeContent(conversation));
+        controller.setOnAssembleSettled(smokeSeeds::settle);
         controller.assembleAsync(projectRoot, sessionId, env);
 
         if (isSmokeRun()) {
-            seedSmokeContent(conversation);
+            smokeSeeds.request();
             if (getParameters().getRaw().contains(SMOKE_SWITCH_FLAG)) {
                 // 模拟「点会话列表换会话」：换会话会重新装配，必须沿用设置面板里配的 key。
                 // 只靠启动那次装配验不出这条链路——启动走的是 Launcher 显式传入的合并环境。
                 PauseTransition switchLater = new PauseTransition(Duration.seconds(1.5));
-                switchLater.setOnFinished(e -> controller.switchSession(SessionIds.newId()));
+                switchLater.setOnFinished(e -> {
+                    // 切会话会清屏并触发第二次装配：种子闸门重新武装，等新装配落定后重灌。
+                    smokeSeeds.reset();
+                    smokeSeeds.request();
+                    controller.switchSession(SessionIds.newId());
+                });
                 switchLater.play();
             }
             PauseTransition pause = new PauseTransition(Duration.seconds(4));

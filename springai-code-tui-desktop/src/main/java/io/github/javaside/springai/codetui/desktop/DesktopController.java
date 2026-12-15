@@ -92,6 +92,8 @@ public final class DesktopController {
     private List<String> pendingHistoryReasoning;
     /** 装配完成时是否重放会话历史：换会话要重放，仅改设置重连不要（对话区已有内容）。 */
     private volatile boolean replayOnAttach = true;
+    /** 装配落定通知（成功/无 key/异常都算）：冒烟种子靠它排在清屏之后，默认空操作。 */
+    private Runnable onAssembleSettled = () -> { };
     /**
      * 用户主动切到了某个会话：这次装配若读不到历史，必须说出来。
      *
@@ -165,6 +167,16 @@ public final class DesktopController {
      * <p>桌面端把「设置面板里填的值 + 进程环境变量」合并后传进来，所以用户在面板里保存完
      * 就能直接重连，不必重启进程。
      */
+    /**
+     * 注册装配落定通知：成功 attach、无 key 返回 null、装配异常三条路径都会触发。
+     *
+     * <p>冒烟的种子灌入靠它排在 {@code attach} 的清屏之后——早于清屏灌的种子会被整体冲掉。
+     * 回调在 JavaFX Application Thread 执行（与 attach 同一线程），可直接操作对话区。
+     */
+    public void setOnAssembleSettled(Runnable listener) {
+        this.onAssembleSettled = listener == null ? () -> { } : listener;
+    }
+
     public void assembleAsync(Path root, String sessionId, Map<String, String> env) {
         this.root = root;
         this.currentSessionId = sessionId;
@@ -184,6 +196,7 @@ public final class DesktopController {
                             composer.showKeyHint(
                                     "尚未配置任何模型 API Key：点左下角「⚙ 设置」填一家（如 DeepSeek）即可开始。");
                         }
+                        onAssembleSettled.run();     // 无 key 也是一次落定：此后不会再有清屏
                     });
                     return;
                 }
@@ -194,11 +207,14 @@ public final class DesktopController {
                         return;
                     }
                     attach(result);
+                    onAssembleSettled.run();        // attach 里的清屏已跑完，此时灌种子才留得住
                 });
             } catch (Throwable t) {
                 if (seq == assembleSeq) {
                     log.error("桌面端装配失败", t);
                     state.pushInfo("装配失败：" + t);
+                    // 这里还在 worker 线程，种子要碰 WebView DOM，必须切回 FX 线程再通知
+                    Platform.runLater(() -> onAssembleSettled.run());
                 }
             }
         }, "desktop-assemble");
